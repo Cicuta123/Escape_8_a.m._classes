@@ -10,7 +10,7 @@ class CampusCat:
 
 
 CAMPUS_CATS = (
-    CampusCat("nai-te", "Nai Te"),
+    CampusCat("nai-te", "Milk"),
     CampusCat("mooncake", "Mooncake"),
     CampusCat("suger", "suger"),
     CampusCat("tumi", "Tumi"),
