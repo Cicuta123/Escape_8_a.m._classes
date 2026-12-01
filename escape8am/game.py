@@ -23,6 +23,9 @@ FINISH_SPEED = 840.0
 JUMP_DURATION = 0.76
 SLIDE_DURATION = 0.88
 PET_DURATION = 3.0
+ATTENDANCE_RISE_DURATION = 1.8
+ROLL_CALL_DURATION = 2.85
+ATTENDANCE_FADE_DURATION = 0.72
 CLOCK_EPSILON = 1e-9
 
 
@@ -95,6 +98,11 @@ class Game:
     pet_time: float = 0.0
     resume_scene: Scene = Scene.RUN
     cat_deck: list[CampusCat] = field(default_factory=list)
+
+    @property
+    def ending_ready(self) -> bool:
+        duration = ATTENDANCE_FADE_DURATION if self.escaped else ATTENDANCE_RISE_DURATION
+        return self.scene is Scene.ABSENT and self.scene_time >= duration - CLOCK_EPSILON
 
     @property
     def course_duration(self) -> float:
@@ -240,10 +248,10 @@ class Game:
         if self.scene is Scene.COUNTDOWN and self.scene_time >= 3:
             self.change_scene(Scene.RUN)
             return
-        if self.scene is Scene.SUCCESS and self.scene_time >= 1.55:
+        if self.scene is Scene.SUCCESS and self.scene_time >= ATTENDANCE_RISE_DURATION - CLOCK_EPSILON:
             self.change_scene(Scene.ROLL_CALL)
             return
-        if self.scene is Scene.ROLL_CALL and self.scene_time >= 2.85:
+        if self.scene is Scene.ROLL_CALL and self.scene_time >= ROLL_CALL_DURATION - CLOCK_EPSILON:
             self.change_scene(Scene.ABSENT)
             return
         if self.scene is Scene.PETTING:

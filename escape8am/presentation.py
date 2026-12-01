@@ -1,7 +1,6 @@
 """Original 2D artwork, HUD, and endings drawn with Pygame primitives."""
 
 from functools import lru_cache
-from math import cos
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -12,7 +11,7 @@ from .character import RunnerArt
 from .game import (
     CURVED_ROOF_BUILDINGS, HEIGHT, LANES, OBSTACLE_STYLES, PLAYER_Y,
     PET_DURATION, ROAD_LEFT, ROAD_RIGHT, START_SPEED, WIDTH,
-    Action, Game, Scene,
+    ATTENDANCE_FADE_DURATION, ATTENDANCE_RISE_DURATION, Action, Game, Scene,
 )
 from .paths import ASSETS_DIR
 
@@ -28,14 +27,15 @@ PAPER = (243, 246, 250)
 MUTED = (164, 181, 201)
 CYAN = (113, 229, 215)
 AMBER = (255, 203, 110)
-RED = (255, 126, 130)
-GREEN = (145, 236, 163)
 START_BUTTON = pg.Rect(88, 486, 278, 54)
-RETRY_BUTTON = pg.Rect(435, 527, 250, 51)
+RETRY_BUTTON = pg.Rect(325, 654, 220, 42)
 PAUSE_BUTTON = pg.Rect(435, 413, 250, 51)
-TITLE_BUTTON = pg.Rect(435, 586, 250, 42)
+TITLE_BUTTON = pg.Rect(575, 654, 220, 42)
 CAMERA_RECT = pg.Rect(858, 128, 224, 168)
 CAMPUS_SHEET = ASSETS_DIR / "campus-buildings.png"
+ATTENDANCE_TOP = 8
+ATTENDANCE_HEIGHT = 608
+ROLL_CALL_CAPTION = "Teacher: Where is Nai Wa?"
 CURVED_ROOF_CROP = (75, 101, 742, 752)
 LIBRARY_CROP = (897, 73, 842, 779)
 GESTURE_NAMES = {Action.JUMP: "V sign: jump", Action.SLIDE: "Fist: slide", Action.PAUSE: "Open palm: pause / resume"}
@@ -54,6 +54,8 @@ class Screen:
         self.runner_art = RunnerArt()
         self.cat_art = CatArt()
         self.buildings = self._load_buildings()
+        self.signed_in_card = self._load_attendance_card("signed-in")
+        self.absent_card = self._load_attendance_card("absent")
         self.font_path = use_font()
         self.fonts: dict[tuple[int, bool], pg.font.Font] = {}
         self.preview: pg.Surface | None = None
@@ -298,37 +300,58 @@ class Screen:
         if footer:
             self.text(footer, 560, 435, 16, MUTED, center=True)
 
-    def ending(self, game: Game, pointer) -> None:
-        self.surface.fill(INK)
-        self.box((33, 45, 62), (220, 77, 680, 566), 22, BORDER)
-        self.text("08:00  /  ROLL CALL", 560, 121, 19, MUTED, center=True)
-        if game.scene is Scene.SUCCESS:
-            self.box((62, 128, 106), (492, 174, 136, 132), 12)
-            self.box((125, 186, 136), (509, 186, 103, 120), 5)
-            pg.draw.circle(self.surface, AMBER, (594, 245), 5)
-            self.text("SUCCESS", 560, 377, 81, GREEN, True, True)
-            self.text("You made it out of the building.", 560, 460, 29, PAPER, center=True)
-            return
-        self.box((151, 157, 158), (452, 179, 216, 87), 10)
-        self.box((113, 123, 135), (514, 254, 92, 57), 9)
-        self.box((120, 85, 69), (463, 187, 194, 63), 7)
-        self.text("Your seat", 560, 218, 21, PAPER, True, True)
+    @staticmethod
+    def _load_attendance_card(status: str) -> pg.Surface:
+        image = pg.image.load(ASSETS_DIR / f"attendance-{status}.png").convert()
+        # Keep the attendance details and trim the empty space below the footer.
+        visible_height = round(image.get_height() * 0.85)
+        return image.subsurface((0, 0, image.get_width(), visible_height))
+
+    @lru_cache(maxsize=4)
+    def _attendance_cards(self, height: int) -> tuple[pg.Surface, pg.Surface]:
+        width = max(1, round(height * self.signed_in_card.get_width() / self.signed_in_card.get_height()))
+        size = (width, height)
+        signed_in = pg.transform.smoothscale(self.signed_in_card, size)
+        absent = pg.transform.smoothscale(self.absent_card, size)
+        return signed_in, absent
+
+    def ending(self, game: Game, pointer: tuple[int, int], output_size: tuple[int, int]) -> pg.Surface:
+        self.corridor(game)
+        self.surface.blit(self.dim, (0, 0))
         if game.scene is Scene.ROLL_CALL:
-            self.text("Teacher: Are you here?", 560, 375, 34, PAPER, True, True)
-            if game.scene_time > 1.2:
-                self.text("The empty seat says nothing.", 560, 449, 22, MUTED, center=True)
-            return
-        scale = max(0.82, 1 + (0.15 * cos(game.scene_time * 23)) * max(0, 1 - game.scene_time * 3))
-        self.box((79, 45, 57), (337, 331, 446, 116), 11, RED)
-        self.text("ABSENT", 560, 388, int(83 * scale), RED, True, True)
+            self.text(ROLL_CALL_CAPTION, WIDTH // 2, 634, 24, AMBER, True, True)
+        if game.ending_ready:
+            self._ending_controls(game, pointer)
+
+        # Resize the background first, then composite the cards at display resolution.
+        output = self.surface
+        if output_size != output.get_size():
+            output = pg.transform.smoothscale(output, output_size)
+        scale = output.get_height() / HEIGHT
+        signed_in, absent = self._attendance_cards(max(1, round(ATTENDANCE_HEIGHT * scale)))
+        card = signed_in if game.escaped else absent
+        rect = card.get_rect(midtop=(output.get_width() // 2, round(ATTENDANCE_TOP * scale)))
+        if game.scene is Scene.SUCCESS or (game.scene is Scene.ABSENT and not game.escaped):
+            progress = min(1.0, game.scene_time / ATTENDANCE_RISE_DURATION)
+            ease = progress**2 * (3 - 2 * progress)
+            rect.top += round((output.get_height() - rect.top) * (1 - ease))
+
+        output.blit(card, rect)
+        if game.scene is Scene.ABSENT and game.escaped:
+            fade = min(1.0, game.scene_time / ATTENDANCE_FADE_DURATION)
+            absent.set_alpha(round(255 * fade))
+            output.blit(absent, rect)
+            absent.set_alpha(None)
+        return output
+
+    def _ending_controls(self, game: Game, pointer: tuple[int, int]) -> None:
         if game.escaped:
             summary = "Escaped at 100%   |   Attendance: absent"
         elif game.timed_out:
             summary = f"Time ran out at {game.progress:.0%}   |   Exit not reached"
         else:
             summary = f"{game.hit_name.title()} collision at {game.progress:.0%}   |   Attendance: absent"
-        self.text(summary, 560, 479, 18, PAPER, center=True)
-        self.text("Open your palm to try again", 560, 508, 15, MUTED, center=True)
+        self.text(summary, WIDTH // 2, 634, 18, PAPER, center=True)
         self.button(RETRY_BUTTON, "Try again  [R]", pointer)
         self.button(TITLE_BUTTON, "Back to title  [Esc]", pointer, secondary=True)
 
@@ -341,11 +364,12 @@ class Screen:
         use_camera: bool,
         dwell: float,
         calibration: str,
+        output_size: tuple[int, int] = (WIDTH, HEIGHT),
     ) -> pg.Surface:
         if game.scene is Scene.TITLE:
             self.title(pointer, frame, gesture, use_camera, dwell, calibration)
         elif game.scene in (Scene.SUCCESS, Scene.ROLL_CALL, Scene.ABSENT):
-            self.ending(game, pointer)
+            return self.ending(game, pointer, output_size)
         else:
             self.corridor(game)
             if game.scene is Scene.PETTING or (game.scene is Scene.PAUSED and game.resume_scene is Scene.PETTING):

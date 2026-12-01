@@ -156,7 +156,7 @@ class App:
             self.toggle_camera()
         elif key == pg.K_c and self.camera_enabled and scene in (Scene.TITLE, Scene.PAUSED):
             self.calibration.begin()
-        elif key in (pg.K_RETURN, pg.K_r) and scene in (Scene.TITLE, Scene.ABSENT):
+        elif key in (pg.K_RETURN, pg.K_r) and (scene is Scene.TITLE or self.game.ending_ready):
             self.start_run()
         elif key == pg.K_p:
             self.game.control(Action.PAUSE)
@@ -171,7 +171,7 @@ class App:
             self.start_run()
         elif scene is Scene.PAUSED and PAUSE_BUTTON.collidepoint(point):
             self.game.control(Action.PAUSE)
-        elif scene is Scene.ABSENT:
+        elif self.game.ending_ready:
             if RETRY_BUTTON.collidepoint(point):
                 self.start_run()
             elif TITLE_BUTTON.collidepoint(point):
@@ -187,7 +187,7 @@ class App:
             x = points[8][0] if points else 0.0
             self.calibration.update(self.controls.steering, x, now, self.controls)
             if action is not None and self.calibration.stage == 0:
-                if self.game.scene is Scene.ABSENT and self.game.scene_time >= 0.6:
+                if self.game.ending_ready:
                     if action is Action.PAUSE:
                         self.start_run()
                 else:
@@ -244,11 +244,11 @@ class App:
                 else:
                     target, gesture = self.read_desktop(dt, pointer), ""
                 self.game.update(dt, target)
+                view = self.viewport()
                 surface = self.screen.render(
                     self.game, pointer, self.frame, gesture, self.camera_enabled,
-                    self.dwell, self.calibration.message,
+                    self.dwell, self.calibration.message, output_size=view.size,
                 )
-                view = self.viewport()
                 self.window.fill((10, 15, 26))
                 image = surface if view.size == surface.get_size() else pg.transform.smoothscale(surface, view.size)
                 self.window.blit(image, view)

@@ -1,6 +1,6 @@
 # Escape the 8 AM Class
 
-  A 2D Windows runner controlled by a webcam. Steer with your index finger, jump with a V sign, make a fist to slide, and open your palm to pause. Reach the exit within 60 seconds. Running the full course takes 50 seconds, and each cat encounter uses three seconds of the same clock. The hallway and obstacles speed up continuously, reaching about 2.7 times the starting pace near the exit. Obstacles stay fixed on the scrolling floor after they spawn. Dodge the campus buildings by steering around them. The curved-roof building is labeled A1, A2, A4, or A5 at random. The library always appears as A3. Each of the eight cats appears once in a shuffled order on the full course. A cat collision automatically plays a three-second petting scene. The player crouches with the striped backpack on and rubs the cat's head. The cat gently nuzzles the hand. Play resumes if time remains. Hitting a building or failing to reach the exit in time marks you ABSENT. Reaching the exit displays SUCCESS, then cuts to roll call and marks you ABSENT anyway.
+  A 2D Windows runner controlled by a webcam. Steer with your index finger, jump with a V sign, make a fist to slide, and open your palm to pause. Reach the exit within 60 seconds. Running the full course takes 50 seconds, and each cat encounter uses three seconds of the same clock. The hallway and obstacles speed up continuously, reaching about 2.7 times the starting pace near the exit. Obstacles stay fixed on the scrolling floor after they spawn. Dodge the campus buildings by steering around them. The curved-roof building is labeled A1, A2, A4, or A5 at random. The library always appears as A3. Each of the eight cats appears once in a shuffled order on the full course. A cat collision automatically plays a three-second petting scene. The player crouches with the striped backpack on and rubs the cat's head. The cat gently nuzzles the hand. Play resumes if time remains. A collision or timeout raises the Absent attendance card from the bottom over 1.8 seconds. Reaching the exit raises the Signed-in card over the same duration. The teacher calls for Nai Wa, then the card crossfades to Absent.
 
 ## Start the game
 
@@ -40,7 +40,7 @@ Press **K** to switch between webcam and keyboard controls. Use a mouse, Left/Ri
 | `escape8am/campus_cats.py` and `escape8am/cat_art.py` | Define the campus cats, load their sprites, and animate petting. |
 | `escape8am/sound.py` | Play the sound effects and the English roll-call recording. |
 | `escape8am/paths.py` | Locate project assets and the model independently of the working directory. |
-| `assets/` | Character art, building art, cat sprites, and the roll-call recording. |
+| `assets/` | Character art, building art, cat sprites, attendance cards, and the roll-call recording. |
 | `models/hand_landmarker.task` | [Google's pretrained Hand Landmarker model](https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker), which runs locally. |
 
 ## How input reaches the screen
