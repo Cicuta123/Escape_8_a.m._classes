@@ -53,8 +53,8 @@ class ObstacleStyle:
 
 OBSTACLE_STYLES = {
     "cat": ObstacleStyle("campus cat", "Pet", 38),
-    "books": ObstacleStyle("pile of textbooks", "V sign to jump", 53, Action.JUMP),
-    "ribbon": ObstacleStyle("hallway barrier", "Fist to slide", 65, Action.SLIDE),
+    "pop_quiz": ObstacleStyle("pop quiz papers", "V sign to jump", 53, Action.JUMP),
+    "attendance_banner": ObstacleStyle("attendance banner", "Fist to slide", 65, Action.SLIDE),
     "A3": ObstacleStyle("A3 Building", "Dodge", 74),
     **{label: ObstacleStyle(f"{label} Building", "Dodge", 68) for label in CURVED_ROOF_BUILDINGS},
 }
@@ -185,9 +185,9 @@ class Game:
         # Each row leaves a full lane open. At the fastest pace the time
         # between rows still exceeds the time to cross the entire corridor.
         obstacle_count = 1 + int(self.progress > 0.23 and self.rng.random() < 0.54)
-        available = ("books", "curved_roof", "A3")
+        available = ("pop_quiz", "curved_roof", "A3")
         if self.running_time > 4:
-            available += ("ribbon",)
+            available += ("attendance_banner",)
 
         cat_number = len(CAMPUS_CATS) - len(self.cat_deck)
         next_cat_progress = 0.035 + 0.775 * cat_number / (len(CAMPUS_CATS) - 1)

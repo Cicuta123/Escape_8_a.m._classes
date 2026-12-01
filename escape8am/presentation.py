@@ -147,20 +147,49 @@ class Screen:
             self.box(INK, (x - 43, footprint.top - 22, 86, 19), 5, BORDER)
             self.text(f"{kind}  |  DODGE", x, footprint.top - 13, 12, AMBER, True, True)
             return
-        pg.draw.ellipse(self.surface, (30, 43, 57), (x - 70, y - 3, 140, 22))
-        if kind == "books":
-            for index, color in enumerate((CYAN, AMBER, RED)):
-                left = x - 51 + index * 33
-                self.box(color, (left, y - 13 + index % 2 * 6, 40, 21), 4)
-                self.box(PAPER, (left + 6, y - 6 + index % 2 * 6, 28, 3), 1)
+        if kind == "pop_quiz":
+            self._draw_pop_quiz(x, y)
+            hint_y = y - 47
         else:
-            for pole in (x - 62, x + 62):
-                self.box(AMBER, (pole - 5, y - 43, 10, 53), 3)
-                self.box((98, 113, 129), (pole - 10, y + 8, 20, 7), 2)
-            self.box(RED, (x - 62, y - 38, 124, 13), 3)
-            for stripe in range(x - 50, x + 53, 19):
-                pg.draw.line(self.surface, PAPER, (stripe, y - 37), (stripe - 6, y - 27), 3)
-        self.text(OBSTACLE_STYLES[kind].instruction, x, y - 52 if kind == "ribbon" else y - 45, 13, AMBER, True, True)
+            self._draw_attendance_banner(x, y)
+            hint_y = y - 79
+        self.text(OBSTACLE_STYLES[kind].instruction, x, hint_y, 13, AMBER, True, True)
+
+    def _draw_pop_quiz(self, x: int, y: int) -> None:
+        def sheet_shape(points, fill):
+            outline = [(x + dx, y + dy) for dx, dy in points]
+            pg.draw.polygon(self.surface, fill, outline)
+            pg.draw.polygon(self.surface, INK, outline, 1)
+
+        pg.draw.ellipse(self.surface, (30, 43, 57), (x - 64, y - 4, 128, 15))
+        # The tilted folder gives the otherwise flat papers some height.
+        sheet_shape(((-57, 2), (-44, -27), (-28, -29), (-24, -34), (-10, -35),
+                     (-7, -30), (17, -33), (24, -9), (-47, 6)), (245, 181, 63))
+        sheet_shape(((-43, 3), (-30, -5), (17, -33), (24, -9)), (169, 107, 33))
+        sheet_shape(((3, -25), (54, -16), (54, -10), (41, 9), (5, 4)), (194, 182, 157))
+        sheet_shape(((-1, -25), (47, -19), (47, -13), (35, 8), (-2, 5)), (226, 216, 192))
+        sheet_shape(((-8, -27), (38, -23), (35, -9), (25, 9), (-14, 7)), (253, 239, 210))
+        pg.draw.polygon(self.surface, (225, 203, 163), ((x + 25, y + 8), (x + 27, y + 1), (x + 32, y - 3)))
+        self.box((164, 44, 52), (x - 5, y - 23, 37, 12), 2)
+        self.text("POP QUIZ", x + 13, y - 17, 9, (255, 243, 216), True, True)
+        for row in (-7, -1):
+            pg.draw.rect(self.surface, (120, 116, 103), (x - 7, y + row, 4, 4), 1)
+            pg.draw.line(self.surface, (120, 116, 103), (x, y + row + 2), (x + 22, y + row + 2))
+
+    def _draw_attendance_banner(self, x: int, y: int) -> None:
+        pg.draw.ellipse(self.surface, (30, 43, 57), (x - 72, y + 2, 144, 14))
+        for post in (x - 61, x + 61):
+            self.box((103, 119, 136), (post - 10, y + 3, 20, 8), 3, INK)
+            self.box((233, 171, 66), (post - 3, y - 68, 6, 74), 3)
+            pg.draw.circle(self.surface, AMBER, (post, y - 66), 5)
+        cloth = ((x - 59, y - 65), (x, y - 62), (x + 59, y - 65),
+                 (x + 56, y - 39), (x, y - 42), (x - 56, y - 39))
+        pg.draw.polygon(self.surface, (41, 61, 118), cloth)
+        pg.draw.polygon(self.surface, INK, cloth, 1)
+        for inset in (-53, 47):
+            pg.draw.line(self.surface, (101, 131, 183), (x + inset, y - 60), (x + inset, y - 44))
+        pg.draw.line(self.surface, (125, 150, 195), (x - 48, y - 45), (x + 48, y - 45))
+        self.text("8 AM ATTENDANCE", x, y - 53, 12, (255, 238, 198), True, True)
 
     def cat_label(self, name: str, x: int, y: int) -> None:
         label = self._text_image(name, 13, PAPER, True)
@@ -227,7 +256,7 @@ class Screen:
         self.text("07:59", 137, 111, 17, INK, True, True)
         self.text("Escape the 8 AM Class", 85, 156, 56, PAPER, True)
         self.text("Get out before roll call.", 90, 247, 26, MUTED)
-        shortcuts = (("Index finger", "Dodge buildings"), ("V sign", "Jump over textbooks"), ("Make a fist", "Slide under barriers"), ("Open palm", "Pause or resume"))
+        shortcuts = (("Index finger", "Dodge buildings"), ("V sign", "Jump over quiz papers"), ("Make a fist", "Slide under banners"), ("Open palm", "Pause or resume"))
         for index, (label, help_text) in enumerate(shortcuts):
             x, y = 89 + (index % 2) * 338, 316 + (index // 2) * 72
             self.box(PANEL, (x, y, 314, 57), 9, BORDER)

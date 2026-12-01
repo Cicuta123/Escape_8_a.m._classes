@@ -17,8 +17,8 @@ Use --no-camera for keyboard mode, --mute to disable sounds, or --duration 15 fo
 | Gesture | Action |
 |---|---|
 | Hold up your index finger | Start the countdown or steer left and right during the run |
-| Hold up your index and middle fingers in a V | Jump over the textbooks |
-| Make a fist | Slide under the barrier |
+| Hold up your index and middle fingers in a V | Jump over the pop quiz papers |
+| Make a fist | Slide under the 8 AM attendance banner |
 | Show an open palm briefly | Pause, resume, or restart from the result screen |
 | Press C on the title or pause screen | Calibrate your pointing range by holding the left and right positions |
 
