@@ -6,12 +6,13 @@ from typing import TYPE_CHECKING
 
 import pygame as pg
 
+from .attendance_art import AttendanceArt
 from .cat_art import CatArt
 from .character import RunnerArt
 from .game import (
     CURVED_ROOF_BUILDINGS, HEIGHT, LANES, OBSTACLE_STYLES, PLAYER_Y,
     PET_DURATION, ROAD_LEFT, ROAD_RIGHT, START_SPEED, WIDTH,
-    ATTENDANCE_FADE_DURATION, ATTENDANCE_RISE_DURATION, Action, Game, Scene,
+    Action, Game, Scene,
 )
 from .paths import ASSETS_DIR
 
@@ -33,8 +34,6 @@ PAUSE_BUTTON = pg.Rect(435, 413, 250, 51)
 TITLE_BUTTON = pg.Rect(575, 654, 220, 42)
 CAMERA_RECT = pg.Rect(858, 128, 224, 168)
 CAMPUS_SHEET = ASSETS_DIR / "campus-buildings.png"
-ATTENDANCE_TOP = 8
-ATTENDANCE_HEIGHT = 608
 ROLL_CALL_CAPTION = "Teacher: Where is Nai Wa?"
 CURVED_ROOF_CROP = (75, 101, 742, 752)
 LIBRARY_CROP = (897, 73, 842, 779)
@@ -54,8 +53,7 @@ class Screen:
         self.runner_art = RunnerArt()
         self.cat_art = CatArt()
         self.buildings = self._load_buildings()
-        self.signed_in_card = self._load_attendance_card("signed-in")
-        self.absent_card = self._load_attendance_card("absent")
+        self.attendance_art = AttendanceArt()
         self.font_path = use_font()
         self.fonts: dict[tuple[int, bool], pg.font.Font] = {}
         self.preview: pg.Surface | None = None
@@ -149,16 +147,19 @@ class Screen:
             self.box(INK, (x - 43, footprint.top - 22, 86, 19), 5, BORDER)
             self.text(f"{kind}  |  DODGE", x, footprint.top - 13, 12, AMBER, True, True)
             return
+        instruction = OBSTACLE_STYLES[kind].instruction
         if kind == "pop_quiz":
             self._draw_pop_quiz(x, y)
             hint_y = y - 47
-        else:
+        elif kind == "attendance_banner":
             self._draw_attendance_banner(x, y)
             hint_y = y - 79
-        self.text(OBSTACLE_STYLES[kind].instruction, x, hint_y, 13, AMBER, True, True)
+        else:
+            raise ValueError(f"No drawing defined for obstacle {kind!r}")
+        self.text(instruction, x, hint_y, 13, AMBER, True, True)
 
     def _draw_pop_quiz(self, x: int, y: int) -> None:
-        def sheet_shape(points, fill):
+        def sheet_shape(points: tuple[tuple[int, int], ...], fill: tuple[int, int, int]) -> None:
             outline = [(x + dx, y + dy) for dx, dy in points]
             pg.draw.polygon(self.surface, fill, outline)
             pg.draw.polygon(self.surface, INK, outline, 1)
@@ -300,21 +301,6 @@ class Screen:
         if footer:
             self.text(footer, 560, 435, 16, MUTED, center=True)
 
-    @staticmethod
-    def _load_attendance_card(status: str) -> pg.Surface:
-        image = pg.image.load(ASSETS_DIR / f"attendance-{status}.png").convert()
-        # Keep the attendance details and trim the empty space below the footer.
-        visible_height = round(image.get_height() * 0.85)
-        return image.subsurface((0, 0, image.get_width(), visible_height))
-
-    @lru_cache(maxsize=4)
-    def _attendance_cards(self, height: int) -> tuple[pg.Surface, pg.Surface]:
-        width = max(1, round(height * self.signed_in_card.get_width() / self.signed_in_card.get_height()))
-        size = (width, height)
-        signed_in = pg.transform.smoothscale(self.signed_in_card, size)
-        absent = pg.transform.smoothscale(self.absent_card, size)
-        return signed_in, absent
-
     def ending(self, game: Game, pointer: tuple[int, int], output_size: tuple[int, int]) -> pg.Surface:
         self.corridor(game)
         self.surface.blit(self.dim, (0, 0))
@@ -327,21 +313,7 @@ class Screen:
         output = self.surface
         if output_size != output.get_size():
             output = pg.transform.smoothscale(output, output_size)
-        scale = output.get_height() / HEIGHT
-        signed_in, absent = self._attendance_cards(max(1, round(ATTENDANCE_HEIGHT * scale)))
-        card = signed_in if game.escaped else absent
-        rect = card.get_rect(midtop=(output.get_width() // 2, round(ATTENDANCE_TOP * scale)))
-        if game.scene is Scene.SUCCESS or (game.scene is Scene.ABSENT and not game.escaped):
-            progress = min(1.0, game.scene_time / ATTENDANCE_RISE_DURATION)
-            ease = progress**2 * (3 - 2 * progress)
-            rect.top += round((output.get_height() - rect.top) * (1 - ease))
-
-        output.blit(card, rect)
-        if game.scene is Scene.ABSENT and game.escaped:
-            fade = min(1.0, game.scene_time / ATTENDANCE_FADE_DURATION)
-            absent.set_alpha(round(255 * fade))
-            output.blit(absent, rect)
-            absent.set_alpha(None)
+        self.attendance_art.draw(output, game)
         return output
 
     def _ending_controls(self, game: Game, pointer: tuple[int, int]) -> None:

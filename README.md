@@ -36,6 +36,7 @@ Press **K** to switch between webcam and keyboard controls. Use a mouse, Left/Ri
 | `escape8am/gestures.py` | Convert landmarks to steering and gesture events. |
 | `escape8am/game.py` | Update movement, obstacles, collisions, the timer, and the ending. |
 | `escape8am/presentation.py` | Draw the corridor, obstacles, HUD, and ending screens. |
+| `escape8am/attendance_art.py` | Scale and animate the Signed-in and Absent cards. |
 | `escape8am/character.py` | Draw Na Wa and synchronize the 360-degree turn with the jump. |
 | `escape8am/campus_cats.py` and `escape8am/cat_art.py` | Define the campus cats, load their sprites, and animate petting. |
 | `escape8am/sound.py` | Play the sound effects and the English roll-call recording. |
