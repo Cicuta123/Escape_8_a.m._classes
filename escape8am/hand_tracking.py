@@ -55,7 +55,7 @@ class HandCamera:
             self._capture_with_fallback()
         except Exception as error:
             print(f"Camera capture error: {error}", flush=True)
-            self._capture_failed("Camera failed. Press K.")
+            self._capture_failed("Camera failed. Check the device.")
 
     def _capture_with_fallback(self) -> None:
         # On this computer DirectShow had a lower frame age. Media Foundation
@@ -75,7 +75,7 @@ class HandCamera:
                     return
             finally:
                 camera.release()
-        self._capture_failed("Camera unavailable. Press K.")
+        self._capture_failed("Camera unavailable. Check the device.")
 
     def _read_frames(self, camera: cv2.VideoCapture) -> bool:
         failures = 0
@@ -128,7 +128,7 @@ class HandCamera:
                 self._publish(Frame(monotonic(), status=self._capture_error))
         except Exception as error:
             print(f"Camera or hand model error: {error}", flush=True)
-            self._publish(Frame(monotonic(), status="Tracking failed. Press K."))
+            self._publish(Frame(monotonic(), status="Tracking failed. Restart the game."))
         finally:
             self._stop.set()
 

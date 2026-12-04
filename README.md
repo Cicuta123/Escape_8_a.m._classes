@@ -10,7 +10,7 @@ If your computer has multiple cameras, select another one in PowerShell:
 
     .\.venv\Scripts\python.exe .\main.py --camera 1
 
-Use --no-camera for keyboard mode, --mute to disable sounds, or --duration 15 for a shorter demonstration.
+Use `--mute` to disable sounds or `--duration 15` for a shorter demonstration. Close the window to quit.
 
 ## Controls
 
@@ -20,11 +20,8 @@ Use --no-camera for keyboard mode, --mute to disable sounds, or --duration 15 fo
 | Hold up your index and middle fingers in a V | Jump over the pop quiz papers |
 | Make a fist | Slide under the 8 AM attendance banner |
 | Show an open palm briefly | Pause, resume, or restart from the result screen |
-| Press C on the title or pause screen | Calibrate your pointing range by holding the left and right positions |
 
 Keep your whole hand in view and face your palm toward the camera. You can switch straight between the V sign and a fist. A fist during a jump slides on landing, and a V sign during a slide jumps immediately. Point again to steer. The game pauses automatically after a brief loss of tracking and resumes when your hand is detected again.
-
-Press **K** to switch between webcam and keyboard controls. Use a mouse, Left/Right, or A/D to steer. Press **Space** to jump, **Down** to slide, **P** to pause, **R** to retry, or **F11** for fullscreen.
 
 ## Project structure
 
@@ -46,4 +43,4 @@ Press **K** to switch between webcam and keyboard controls. Use a mouse, Left/Ri
 
 ## How input reaches the screen
 
-The camera supplies frames to MediaPipe, which returns hand landmarks. The gesture module interprets those landmarks and gives the game a steering target or an action. Keyboard and mouse input enter at the same point in the game loop. The game updates its state, then the renderer draws that state in the window.
+The camera supplies frames to MediaPipe, which returns hand landmarks. The gesture module interprets those landmarks and gives the game a steering target or an action. The game updates its state, then the renderer draws that state in the window.

@@ -28,10 +28,6 @@ PAPER = (243, 246, 250)
 MUTED = (164, 181, 201)
 CYAN = (113, 229, 215)
 AMBER = (255, 203, 110)
-START_BUTTON = pg.Rect(88, 486, 278, 54)
-RETRY_BUTTON = pg.Rect(325, 654, 220, 42)
-PAUSE_BUTTON = pg.Rect(435, 413, 250, 51)
-TITLE_BUTTON = pg.Rect(575, 654, 220, 42)
 CAMERA_RECT = pg.Rect(858, 128, 224, 168)
 CAMPUS_SHEET = ASSETS_DIR / "campus-buildings.png"
 ROLL_CALL_CAPTION = "Teacher: Where is Nai Wa?"
@@ -80,14 +76,6 @@ class Screen:
         pg.draw.rect(self.surface, color, rect, border_radius=radius)
         if border:
             pg.draw.rect(self.surface, border, rect, width=1, border_radius=radius)
-
-    def button(self, rect: pg.Rect, label: str, pointer: tuple[int, int], secondary=False) -> None:
-        hover = rect.collidepoint(pointer)
-        color = (54, 73, 99) if hover else PANEL_LIGHT
-        if not secondary:
-            color = (171, 247, 231) if hover else CYAN
-        self.box(color, rect)
-        self.text(label, *rect.center, 20, PAPER if secondary else INK, True, True)
 
     def _paint_base(self) -> None:
         base = self.hall_pattern
@@ -218,13 +206,13 @@ class Screen:
         if bar.width:
             self.box(CYAN, bar, 2)
 
-    def camera_card(self, frame: "Frame | None", gesture: str, use_camera: bool, progress=0.0) -> None:
+    def camera_card(self, frame: "Frame | None", gesture: str, progress: float = 0.0) -> None:
         rect = CAMERA_RECT
         self.box(PANEL, (843, 85, 254, 285), 15, BORDER)
         self.text("Camera preview", 859, 101, 17, PAPER, True)
-        pg.draw.circle(self.surface, CYAN if use_camera and frame and frame.points else MUTED, (1072, 111), 4)
+        pg.draw.circle(self.surface, CYAN if frame and frame.points else MUTED, (1072, 111), 4)
         self.box((13, 22, 38), rect, 6)
-        if frame and frame.preview_rgb is not None and use_camera:
+        if frame and frame.preview_rgb is not None:
             if frame.timestamp != self.preview_stamp:
                 rgb = frame.preview_rgb
                 image = pg.image.frombuffer(rgb.tobytes(), (rgb.shape[1], rgb.shape[0]), "RGB")
@@ -241,16 +229,14 @@ class Screen:
                 pg.draw.circle(self.surface, AMBER, dots[8], 6)
                 self.surface.set_clip(previous_clip)
         else:
-            self.text("Waiting for camera" if use_camera else "Keyboard and mouse", *rect.center, 18, MUTED, center=True)
-        status = frame.status if use_camera and frame else "Keyboard controls active"
+            self.text("Waiting for camera", *rect.center, 18, MUTED, center=True)
+        status = frame.status if frame else "Opening camera..."
         self.text(gesture or status, 860, 308, 15, CYAN if gesture else MUTED)
         if progress:
             self.box((54, 75, 99), (860, 340, 221, 6), 3)
             self.box(CYAN, (860, 340, max(1, round(progress * 221)), 6), 3)
-        else:
-            self.text("K  Controls     C  Calibrate", 861, 339, 14, MUTED)
 
-    def title(self, pointer, frame, gesture, use_camera, dwell, calibration) -> None:
+    def title(self, frame: "Frame | None", gesture: str, dwell: float) -> None:
         self.surface.fill(INK)
         for x in range(-280, WIDTH, 40):
             pg.draw.line(self.surface, (25, 38, 59), (x, HEIGHT), (x + 330, 0))
@@ -265,16 +251,14 @@ class Screen:
             self.box(PANEL, (x, y, 314, 57), 9, BORDER)
             self.text(label, x + 13, y + 14, 18, CYAN, True)
             self.text(help_text, x + 131, y + 15, 17, PAPER)
-        self.button(START_BUTTON, "Start running  [Enter]", pointer)
-        self.text(calibration or "Hold up your index finger to start, or press Enter.", 89, 564, 20, MUTED)
-        self.text("Keyboard: arrows or mouse to steer, Space to jump, Down to slide, P to pause.", 90, 611, 15, MUTED)
-        self.camera_card(frame, gesture, use_camera, dwell)
+        self.text("Hold up your index finger to start.", 89, 504, 23, AMBER, True)
+        self.camera_card(frame, gesture, dwell)
         self.box(PANEL, (843, 396, 254, 179), 15, BORDER)
         self.text("Class starts at", 862, 416, 16, MUTED)
         self.text("08:00", 861, 442, 50, AMBER, True)
         self.text("Cats cost three seconds.", 862, 523, 16, MUTED)
 
-    def hud(self, game, frame, gesture, use_camera, calibration):
+    def hud(self, game: Game, frame: "Frame | None", gesture: str) -> None:
         self.box(PANEL, (25, 85, 179, 278), 14, BORDER)
         remaining = max(0, int(game.duration - game.elapsed + 0.99))
         self.text("Time to roll call", 42, 107, 18, MUTED)
@@ -284,15 +268,11 @@ class Screen:
         self.box(CYAN, (42, 250, max(1, round(145 * game.progress)), 8), 4)
         self.text(f"{round(game.progress * 100):02d}%", 42, 271, 26, PAPER, True)
         self.text(f"Pace   {game.speed / START_SPEED:.1f}x", 42, 321, 18, AMBER, True)
-        self.camera_card(frame, gesture, use_camera)
+        self.camera_card(frame, gesture)
         self.box(PANEL, (843, 395, 254, 163), 14, BORDER)
         self.text("Controls", 860, 409, 16, MUTED)
         for index, label in enumerate(("Point to steer", "V sign to jump", "Fist to slide", "Open palm to pause")):
             self.text(label, 860, 440 + 25 * index, 16, PAPER)
-        if calibration:
-            self.box(PANEL, (244, 21, 566, 46), 9, BORDER)
-            self.text(calibration, 527, 44, 17, CYAN, True, True)
-
     def prompt(self, headline: str, caption: str, footer: str = "") -> None:
         self.surface.blit(self.dim, (0, 0))
         self.box(PANEL, (300, 237, 520, 245), 18, BORDER)
@@ -301,13 +281,13 @@ class Screen:
         if footer:
             self.text(footer, 560, 435, 16, MUTED, center=True)
 
-    def ending(self, game: Game, pointer: tuple[int, int], output_size: tuple[int, int]) -> pg.Surface:
+    def ending(self, game: Game, output_size: tuple[int, int]) -> pg.Surface:
         self.corridor(game)
         self.surface.blit(self.dim, (0, 0))
         if game.scene is Scene.ROLL_CALL:
             self.text(ROLL_CALL_CAPTION, WIDTH // 2, 634, 24, AMBER, True, True)
         if game.ending_ready:
-            self._ending_controls(game, pointer)
+            self._ending_controls(game)
 
         # Resize the background first, then composite the cards at display resolution.
         output = self.surface
@@ -316,7 +296,7 @@ class Screen:
         self.attendance_art.draw(output, game)
         return output
 
-    def _ending_controls(self, game: Game, pointer: tuple[int, int]) -> None:
+    def _ending_controls(self, game: Game) -> None:
         if game.escaped:
             summary = "Escaped at 100%   |   Attendance: absent"
         elif game.timed_out:
@@ -324,34 +304,29 @@ class Screen:
         else:
             summary = f"{game.hit_name.title()} collision at {game.progress:.0%}   |   Attendance: absent"
         self.text(summary, WIDTH // 2, 634, 18, PAPER, center=True)
-        self.button(RETRY_BUTTON, "Try again  [R]", pointer)
-        self.button(TITLE_BUTTON, "Back to title  [Esc]", pointer, secondary=True)
+        self.text("Show an open palm to try again", WIDTH // 2, 674, 20, AMBER, True, True)
 
     def render(
         self,
         game: Game,
-        pointer: tuple[int, int],
         frame: "Frame | None",
         gesture: str,
-        use_camera: bool,
         dwell: float,
-        calibration: str,
         output_size: tuple[int, int] = (WIDTH, HEIGHT),
     ) -> pg.Surface:
         if game.scene is Scene.TITLE:
-            self.title(pointer, frame, gesture, use_camera, dwell, calibration)
+            self.title(frame, gesture, dwell)
         elif game.scene in (Scene.SUCCESS, Scene.ROLL_CALL, Scene.ABSENT):
-            return self.ending(game, pointer, output_size)
+            return self.ending(game, output_size)
         else:
             self.corridor(game)
             if game.scene is Scene.PETTING or (game.scene is Scene.PAUSED and game.resume_scene is Scene.PETTING):
                 self.petting(game)
-            self.hud(game, frame, gesture, use_camera, calibration)
+            self.hud(game, frame, gesture)
             if game.scene is Scene.COUNTDOWN:
                 self.prompt(str(max(1, 3 - int(game.scene_time))), "Get ready to run")
             elif game.scene is Scene.PAUSED:
-                self.prompt("Paused", "Open your palm again or press P")
-                self.button(PAUSE_BUTTON, "Resume running", pointer)
+                self.prompt("Paused", "Open your palm again to resume")
             elif game.tracking_hold:
-                self.prompt("Hand out of view", "Put your hand back in view", "Play resumes when tracking returns. Press K for keyboard controls.")
+                self.prompt("Hand out of view", "Put your hand back in view", "Play resumes when tracking returns.")
         return self.surface
