@@ -237,7 +237,7 @@ class Screen:
             self.box((54, 75, 99), (860, 340, 221, 6), 3)
             self.box(CYAN, (860, 340, max(1, round(progress * 221)), 6), 3)
 
-    def title(self, frame: "Frame | None", gesture: str, dwell: float, duration: float) -> None:
+    def title(self, frame: "Frame | None", gesture: str, start_progress: float, duration: float) -> None:
         self.surface.fill(INK)
         for x in range(-280, WIDTH, 40):
             pg.draw.line(self.surface, (25, 38, 59), (x, HEIGHT), (x + 330, 0))
@@ -254,7 +254,7 @@ class Screen:
             self.text(help_text, x + 131, y + 15, 17, PAPER)
         start_hint = f"Hold your index finger in view for {START_HOLD_SECONDS:g} seconds to start."
         self.text(start_hint, 89, 504, 23, AMBER, True)
-        self.camera_card(frame, gesture, dwell)
+        self.camera_card(frame, gesture, start_progress)
         self.box(PANEL, (843, 396, 254, 179), 15, BORDER)
         self.text("Class starts at", 862, 416, 16, MUTED)
         self.text("08:00", 861, 442, 50, AMBER, True)
@@ -314,11 +314,11 @@ class Screen:
         game: Game,
         frame: "Frame | None",
         gesture: str,
-        dwell: float,
+        start_progress: float,
         output_size: tuple[int, int] = (WIDTH, HEIGHT),
     ) -> pg.Surface:
         if game.scene is Scene.TITLE:
-            self.title(frame, gesture, dwell, game.duration)
+            self.title(frame, gesture, start_progress, game.duration)
         elif game.scene in (Scene.SUCCESS, Scene.ROLL_CALL, Scene.ABSENT):
             return self.ending(game, output_size)
         else:

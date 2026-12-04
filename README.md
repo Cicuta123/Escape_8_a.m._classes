@@ -6,9 +6,7 @@
 
   To install on another Windows PC, copy the project folder, connect to the internet, and run **Install.cmd**. The script installs 64-bit Python 3.11 for the current user if needed, sets up the local environment, installs the packages in `requirements.txt`, and downloads the hand model if missing. Double-click **Play.cmd** to start the game.
 
-Run `Play.cmd --duration 15` in CMD to change the time limit. Run `Play.cmd --camera 1` to select a camera. Use `--mute` or `--unmute` to set audio. The launcher saves these settings in `Play.cmd` and reuses them when you double-click it.
-
-To restore the original settings, run `Play.cmd --duration 60 --camera 0 --unmute`. Close the window to quit.
+The game uses the default camera, plays game audio, and gives each run a 60-second time limit. Close the window to quit.
 
 ## Controls
 

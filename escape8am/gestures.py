@@ -54,14 +54,6 @@ class GestureInput:
     target: float | None = None
     last_seen: float = 0.0
 
-    def set_range(self, left: float, right: float) -> bool:
-        left, right = sorted((left, right))
-        if right - left < 0.16:
-            return False
-        self.left, self.right = left, right
-        self.target = None
-        return True
-
     def feed(self, points: list[tuple[float, float]], now: float) -> Action | None:
         self.steering = False
         if len(points) != 21:

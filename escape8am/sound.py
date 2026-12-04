@@ -9,10 +9,8 @@ from .paths import ASSETS_DIR
 
 
 class Sounds:
-    def __init__(self, muted: bool = False):
+    def __init__(self) -> None:
         self.effects: dict[str, pg.mixer.Sound] = {}
-        if muted:
-            return
         try:
             if not pg.mixer.get_init():
                 pg.mixer.init(frequency=22050, size=-16, channels=1)
