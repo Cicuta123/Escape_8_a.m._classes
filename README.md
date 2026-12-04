@@ -4,7 +4,7 @@
 
 ## Start the game
 
-  Double-click **Play.cmd**. To install on another PC, copy the project folder. The local `.venv` and `.cache` folders can be omitted. Install 64-bit Python 3.11, then run **Install.cmd**. The installer creates the local Python environment and downloads the pretrained hand model if needed.
+  To install on another Windows PC, copy the project folder, connect to the internet, and run **Install.cmd**. The script installs 64-bit Python 3.11 for the current user if needed, sets up the local environment, installs the packages in `requirements.txt`, and downloads the hand model if missing. Double-click **Play.cmd** to start the game.
 
 Run `Play.cmd --duration 15` in CMD to change the time limit. Run `Play.cmd --camera 1` to select a camera. Use `--mute` or `--unmute` to set audio. The launcher saves these settings in `Play.cmd` and reuses them when you double-click it.
 
