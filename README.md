@@ -6,11 +6,9 @@
 
   Double-click **Play.cmd**. To install on another PC, copy the project folder. The local `.venv` and `.cache` folders can be omitted. Install 64-bit Python 3.11, then run **Install.cmd**. The installer creates the local Python environment and downloads the pretrained hand model if needed.
 
-If your computer has multiple cameras, select another one in PowerShell:
+Run `Play.cmd --duration 15` in CMD to change the time limit. Run `Play.cmd --camera 1` to select a camera. Use `--mute` or `--unmute` to set audio. The launcher saves these settings in `Play.cmd` and reuses them when you double-click it.
 
-    .\.venv\Scripts\python.exe .\main.py --camera 1
-
-Use `--mute` to disable sounds or `--duration 15` for a shorter demonstration. Close the window to quit.
+To restore the original settings, run `Play.cmd --duration 60 --camera 0 --unmute`. Close the window to quit.
 
 ## Controls
 

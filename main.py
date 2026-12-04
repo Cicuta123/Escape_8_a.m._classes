@@ -1,7 +1,11 @@
 """Windows entry point for Escape the 8 AM Class."""
 
 import argparse
+import json
 import os
+import re
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from time import monotonic
 from typing import TYPE_CHECKING
 
@@ -15,7 +19,7 @@ from escape8am.game import (
     Game,
     Scene,
 )
-from escape8am.gestures import GestureInput
+from escape8am.gestures import START_HOLD_SECONDS, GestureInput
 from escape8am.presentation import GESTURE_NAMES, Screen
 from escape8am.sound import Sounds
 
@@ -82,7 +86,7 @@ class App:
             if fresh and self.controls.steering:
                 if self.dwell_start is None:
                     self.dwell_start = now
-                self.dwell = min(1.0, (now - self.dwell_start) / 0.9)
+                self.dwell = min(1.0, (now - self.dwell_start) / START_HOLD_SECONDS)
                 if self.dwell >= 1.0:
                     self.start_run()
             else:
@@ -121,16 +125,72 @@ class App:
             pg.quit()
 
 
+SAVED_SETTINGS_LINE = re.compile(rb"^rem Saved game settings: ([^\r\n]*)", re.MULTILINE)
+
+
+def load_saved_settings(launcher: Path) -> dict:
+    match = SAVED_SETTINGS_LINE.search(launcher.read_bytes())
+    if match is None:
+        raise ValueError("The saved settings line is missing from Play.cmd.")
+    settings = json.loads(match.group(1))
+    if (not isinstance(settings, dict)
+            or type(settings.get("camera", 0)) is not int
+            or type(settings.get("duration", RUN_DURATION)) not in (int, float)
+            or type(settings.get("mute", False)) is not bool):
+        raise ValueError("Play.cmd contains invalid saved game settings.")
+    return settings
+
+
+def save_settings(launcher: Path, settings: dict) -> None:
+    encoded = json.dumps(settings).encode("ascii")
+    original = launcher.read_bytes()
+    updated, count = SAVED_SETTINGS_LINE.subn(b"rem Saved game settings: " + encoded, original, count=1)
+    if count != 1:
+        raise ValueError("The saved settings line is missing from Play.cmd.")
+    with NamedTemporaryFile(dir=launcher.parent, delete=False) as temp:
+        temporary_path = Path(temp.name)
+        try:
+            temp.write(updated)
+            temp.close()
+            temporary_path.replace(launcher)
+        finally:
+            temporary_path.unlink(missing_ok=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Escape the 8 AM Class - a webcam-controlled runner")
-    parser.add_argument("--camera", type=int, default=0, help="camera index (default: 0)")
-    parser.add_argument("--mute", action="store_true", help="mute audio")
-    parser.add_argument("--duration", type=float, default=RUN_DURATION, help="run length in seconds (default: 60)")
+    launcher_path = os.environ.get("ESCAPE8AM_LAUNCHER")
+    launcher = Path(launcher_path) if launcher_path else None
+    try:
+        saved = load_saved_settings(launcher) if launcher else {}
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+
+    parser.add_argument("--camera", type=int, default=saved.get("camera", 0), help="camera index")
+    audio = parser.add_mutually_exclusive_group()
+    audio.add_argument("--mute", dest="mute", action="store_true", help="mute audio")
+    audio.add_argument("--unmute", dest="mute", action="store_false", help="enable audio")
+    parser.set_defaults(mute=saved.get("mute", False))
+    parser.add_argument("--duration", type=float, default=saved.get("duration", RUN_DURATION),
+                        help="run length in seconds")
     arguments = parser.parse_args()
     if not 4 <= arguments.duration <= 180:
         parser.error("--duration must be between 4 and 180")
+    settings = vars(arguments)
+    previous = {
+        "camera": saved.get("camera", 0),
+        "duration": saved.get("duration", RUN_DURATION),
+        "mute": saved.get("mute", False),
+    }
+    if launcher and settings != previous:
+        try:
+            save_settings(launcher, settings)
+        except (OSError, ValueError) as error:
+            parser.error(f"Could not save game settings: {error}")
     os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
-    App(arguments).run()
+    app = App(arguments)
+    print(f"Run time limit: {app.game.duration:g} seconds", flush=True)
+    app.run()
 
 
 if __name__ == "__main__":

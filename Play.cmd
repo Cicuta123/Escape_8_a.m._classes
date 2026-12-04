@@ -8,7 +8,9 @@ if not exist ".venv\Scripts\python.exe" (
     pause
     exit /b 1
 )
+set "ESCAPE8AM_LAUNCHER=%~f0"
 ".venv\Scripts\python.exe" main.py %*
 set "PLAY_EXIT=%ERRORLEVEL%"
 if not "%PLAY_EXIT%"=="0" pause
 exit /b %PLAY_EXIT%
+rem Saved game settings: {}

@@ -14,6 +14,7 @@ from .game import (
     PET_DURATION, ROAD_LEFT, ROAD_RIGHT, START_SPEED, WIDTH,
     Action, Game, Scene,
 )
+from .gestures import START_HOLD_SECONDS
 from .paths import ASSETS_DIR
 
 if TYPE_CHECKING:
@@ -236,7 +237,7 @@ class Screen:
             self.box((54, 75, 99), (860, 340, 221, 6), 3)
             self.box(CYAN, (860, 340, max(1, round(progress * 221)), 6), 3)
 
-    def title(self, frame: "Frame | None", gesture: str, dwell: float) -> None:
+    def title(self, frame: "Frame | None", gesture: str, dwell: float, duration: float) -> None:
         self.surface.fill(INK)
         for x in range(-280, WIDTH, 40):
             pg.draw.line(self.surface, (25, 38, 59), (x, HEIGHT), (x + 330, 0))
@@ -251,12 +252,14 @@ class Screen:
             self.box(PANEL, (x, y, 314, 57), 9, BORDER)
             self.text(label, x + 13, y + 14, 18, CYAN, True)
             self.text(help_text, x + 131, y + 15, 17, PAPER)
-        self.text("Hold up your index finger to start.", 89, 504, 23, AMBER, True)
+        start_hint = f"Hold your index finger in view for {START_HOLD_SECONDS:g} seconds to start."
+        self.text(start_hint, 89, 504, 23, AMBER, True)
         self.camera_card(frame, gesture, dwell)
         self.box(PANEL, (843, 396, 254, 179), 15, BORDER)
         self.text("Class starts at", 862, 416, 16, MUTED)
         self.text("08:00", 861, 442, 50, AMBER, True)
-        self.text("Cats cost three seconds.", 862, 523, 16, MUTED)
+        self.text(f"Run time limit: {duration:g} sec", 862, 512, 16, PAPER)
+        self.text("Cats cost three seconds.", 862, 539, 16, MUTED)
 
     def hud(self, game: Game, frame: "Frame | None", gesture: str) -> None:
         self.box(PANEL, (25, 85, 179, 278), 14, BORDER)
@@ -315,7 +318,7 @@ class Screen:
         output_size: tuple[int, int] = (WIDTH, HEIGHT),
     ) -> pg.Surface:
         if game.scene is Scene.TITLE:
-            self.title(frame, gesture, dwell)
+            self.title(frame, gesture, dwell, game.duration)
         elif game.scene in (Scene.SUCCESS, Scene.ROLL_CALL, Scene.ABSENT):
             return self.ending(game, output_size)
         else:
