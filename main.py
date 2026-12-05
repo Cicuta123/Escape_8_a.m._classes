@@ -65,26 +65,26 @@ class App:
             self.frame_stamp = self.frame.timestamp
             points = self.frame.points or []
             action = self.controls.feed(points, self.frame_stamp)
-            if action is not None:
-                if self.game.ending_ready:
-                    if action is Action.PAUSE:
-                        self.start_run()
-                else:
-                    self.game.control(action)
+            if action is not None and not self.game.ending_ready:
+                self.game.control(action)
+            elif action is Action.PAUSE:
+                self.start_run()
 
         fresh = now - self.controls.last_seen < TRACKING_TIMEOUT
         if self.game.scene is Scene.TITLE:
             self._update_start_hold(now, pointing=fresh and self.controls.steering)
         self.game.tracking_hold = self.game.scene is Scene.RUN and not fresh
-        if fresh and self.controls.candidate:
+        if not fresh:
+            return None, ""
+        if self.controls.candidate:
             label = GESTURE_NAMES[self.controls.candidate]
-        elif fresh and self.controls.steering:
+        elif self.controls.steering:
             label = "Index finger: steer"
-        elif fresh and self.frame and self.frame.points:
+        elif self.frame and self.frame.points:
             label = "Point to steer"
         else:
             label = ""
-        return self.controls.target if fresh else None, label
+        return self.controls.target, label
 
     def _update_start_hold(self, now: float, pointing: bool) -> None:
         if not pointing:

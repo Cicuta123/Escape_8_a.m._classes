@@ -49,6 +49,13 @@ GESTURE_ICONS = ASSETS_DIR / "gesture-icons.png"
 ICON_WIDTH = 48
 CAMERA_PANEL = pg.Rect(843, 85, 254, 285)
 CAMERA_RECT = pg.Rect(858, 128, 224, 168)
+LANE_DIVIDERS = tuple((left + right) // 2 for left, right in zip(LANES, LANES[1:]))
+GESTURE_GUIDE = (
+    ("Index finger", "Dodge buildings", "Point to steer"),
+    ("V sign", "Jump over quiz papers", "V sign to jump"),
+    ("Make a fist", "Slide under banners", "Fist to slide"),
+    ("Open palm", "Pause or resume", "Open palm to pause"),
+)
 FINGERS = ((0, 1, 2, 3, 4), (0, 5, 6, 7, 8), (0, 9, 10, 11, 12),
            (0, 13, 14, 15, 16), (0, 17, 18, 19, 20))
 CAMPUS_SHEET = ASSETS_DIR / "campus-buildings.png"
@@ -69,7 +76,7 @@ def use_font(*, heading=False) -> str | None:
 
 
 class Screen:
-    def __init__(self):
+    def __init__(self) -> None:
         self.surface = pg.Surface((WIDTH, HEIGHT))
         self.runner_art = RunnerArt()
         self.cat_art = CatArt()
@@ -105,6 +112,13 @@ class Screen:
         if border:
             pg.draw.rect(self.surface, border, rect, width=1, border_radius=radius)
 
+    def progress_bar(self, rect: pg.Rect, fraction: float, track, fill, *, minimum_width=0) -> None:
+        radius = rect.height // 2
+        self.box(track, rect, radius)
+        width = max(minimum_width, round(rect.width * fraction))
+        if width:
+            self.box(fill, (rect.x, rect.y, width, rect.height), radius)
+
     def campus_card(self, rect, radius=15) -> None:
         pg.draw.rect(self.surface, WARM_SHADOW, pg.Rect(rect).move(2, 3), border_radius=radius)
         pg.draw.rect(self.surface, CREAM, rect, border_radius=radius)
@@ -130,10 +144,20 @@ class Screen:
         return base
 
     def corridor(self, game: Game) -> None:
+        self._draw_scrolling_road(game.distance, game.progress)
+        for obstacle in game.obstacles:
+            x, y = obstacle.x, int(obstacle.y)
+            if obstacle.cat is None:
+                self.obstacle(obstacle.kind, x, y)
+            else:
+                self.cat_art.draw_obstacle(self.surface, obstacle.cat.key, obstacle.facing, x, y, game.elapsed)
+                self.cat_label(obstacle.cat.name, x, y + 18)
+        self.runner_art.draw(self.surface, int(game.player_x), PLAYER_Y, game)
+
+    def _draw_scrolling_road(self, distance: float, progress: float) -> None:
         self.surface.blit(self.courtyard, (0, 0))
         tile_height = 54
-        offset = int(game.distance) % (tile_height * 2)
-        lane_dividers = tuple((left + right) // 2 for left, right in zip(LANES, LANES[1:]))
+        offset = int(distance) % (tile_height * 2)
         for row, y in enumerate(range(offset - tile_height * 2, HEIGHT, tile_height)):
             pg.draw.line(self.surface, MORTAR, (ROAD_LEFT + 1, y), (ROAD_RIGHT - 1, y))
             start_x = ROAD_LEFT + (72 if row % 2 else 24)
@@ -142,25 +166,16 @@ class Screen:
             for x in (ROAD_LEFT - 15, ROAD_RIGHT + 1):
                 pg.draw.line(self.surface, BRICK_EDGE, (x, y), (x + 14, y))
             if row % 2 == 0:
-                for x in lane_dividers:
+                for x in LANE_DIVIDERS:
                     self.box(LANE_MARK, (x - 2, y + 16, 4, 34), 2)
                 for x in (ROAD_LEFT - 11, ROAD_RIGHT + 6):
                     self.box(CREAM, (x, y + 12, 5, 30), 2)
         for x in range(ROAD_LEFT + 2, ROAD_RIGHT - 8, 22):
             pg.draw.line(self.surface, LANE_MARK, (x, PLAYER_Y), (x + 9, PLAYER_Y), 2)
-        if game.progress > 0.91:
-            finish_y = int(20 + (game.progress - 0.91) / 0.09 * (PLAYER_Y - 20))
+        if progress > 0.91:
+            finish_y = int(20 + (progress - 0.91) / 0.09 * (PLAYER_Y - 20))
             for index in range(20):
                 self.box(CREAM if index % 2 else GREEN, (ROAD_LEFT + index * 30, finish_y, 28, 12), 2)
-
-        for obstacle in game.obstacles:
-            x, y = obstacle.x, int(obstacle.y)
-            if obstacle.cat is not None:
-                self.cat_art.draw_obstacle(self.surface, obstacle.cat.key, obstacle.facing, x, y, game.elapsed)
-                self.cat_label(obstacle.cat.name, x, y + 18)
-            else:
-                self.obstacle(obstacle.kind, x, y)
-        self.runner_art.draw(self.surface, int(game.player_x), PLAYER_Y, game)
 
     @staticmethod
     def _load_buildings() -> dict[str, pg.Surface]:
@@ -240,9 +255,9 @@ class Screen:
 
     def cat_label(self, name: str, x: int, y: int) -> None:
         label = self._text_image(name, 13, PAPER, True)
-        rect = label.get_rect(center=(x, y)).inflate(16, 6)
-        self.box(INK, rect, 7, BORDER)
-        self.text(name, x, y, 13, PAPER, True, True)
+        rect = label.get_rect(center=(x, y))
+        self.box(INK, rect.inflate(16, 6), 7, BORDER)
+        self.surface.blit(label, rect)
 
     def petting(self, game: Game) -> None:
         if game.active_cat is None or game.active_cat.cat is None:
@@ -257,10 +272,7 @@ class Screen:
         self.cat_art.draw_petting(self.surface, cat.key, game.pet_time, frame)
         self.cat_label(cat.name, frame.centerx + 30, frame.bottom - 24)
         bar = pg.Rect(frame.left + 37, frame.bottom - 12, frame.width - 74, 4)
-        self.box(PANEL_LIGHT, bar, 2)
-        bar.width = round(bar.width * game.pet_time / PET_DURATION)
-        if bar.width:
-            self.box(CYAN, bar, 2)
+        self.progress_bar(bar, game.pet_time / PET_DURATION, PANEL_LIGHT, CYAN)
 
     def _draw_camera_feed(self, frame: "Frame | None", rect: pg.Rect) -> None:
         self.box(STONE, rect, 6, MORTAR)
@@ -292,8 +304,7 @@ class Screen:
         status = frame.status if frame else "Opening camera..."
         self.text(gesture or status, 860, 308, 15, GREEN if gesture else QUIET_INK)
         if progress:
-            self.box(BAR_TRACK, (860, 340, 221, 6), 3)
-            self.box(GREEN, (860, 340, max(1, round(progress * 221)), 6), 3)
+            self.progress_bar(pg.Rect(860, 340, 221, 6), progress, BAR_TRACK, GREEN, minimum_width=1)
 
     def title(self, frame: "Frame | None", gesture: str, start_progress: float, duration: float) -> None:
         self.surface.blit(self.title_background, (0, 0))
@@ -312,11 +323,7 @@ class Screen:
                        (center + 124, 239), (center + 167, 244)], 5)
         self.text("Get out before roll call.", center, 283, 31, NAVY, center=True, heading=True)
 
-        shortcuts = (
-            ("Index finger", "Dodge buildings"), ("V sign", "Jump over quiz papers"),
-            ("Make a fist", "Slide under banners"), ("Open palm", "Pause or resume"),
-        )
-        for index, (label, help_text) in enumerate(shortcuts):
+        for index, (label, help_text, _) in enumerate(GESTURE_GUIDE):
             x = panel.left + 42 + (index % 2) * 302
             y = 324 + (index // 2) * 103
             self.box(CREAM, (x, y, 286, 89), 14, NAVY)
@@ -341,18 +348,14 @@ class Screen:
         self.text("Time to roll call", 41, 107, 18, NAVY, heading=True)
         self.text(f"{remaining:02d} sec", 40, 135, 39, TERRACOTTA, heading=True)
         self.text("Exit progress", 42, 213, 18, NAVY, heading=True)
-        progress_bar = pg.Rect(42, 250, 145, 8)
-        self.box(BAR_TRACK, progress_bar, 4)
-        progress_bar.width = round(progress_bar.width * game.progress)
-        if progress_bar.width:
-            self.box(GREEN, progress_bar, 4)
+        self.progress_bar(pg.Rect(42, 250, 145, 8), game.progress, BAR_TRACK, GREEN)
         self.text(f"{round(game.progress * 100):02d}%", 42, 271, 26, NAVY, heading=True)
         self.text(f"Pace   {game.speed / START_SPEED:.1f}x", 42, 321, 18, NAVY, heading=True)
 
         self.camera_card(frame, gesture)
         self.campus_card((843, 395, 254, 163))
         self.text("Controls", 860, 407, 22, NAVY, heading=True)
-        for index, label in enumerate(("Point to steer", "V sign to jump", "Fist to slide", "Open palm to pause")):
+        for index, (_, _, label) in enumerate(GESTURE_GUIDE):
             self.text(label, 860, 442 + 24 * index, 18, NAVY)
 
     def prompt(self, headline: str, caption: str, footer: str = "") -> None:
@@ -398,17 +401,18 @@ class Screen:
     ) -> pg.Surface:
         if game.scene is Scene.TITLE:
             self.title(frame, gesture, start_progress, game.duration)
-        elif game.scene in (Scene.SUCCESS, Scene.ROLL_CALL, Scene.ABSENT):
+            return self.surface
+        if game.scene in (Scene.SUCCESS, Scene.ROLL_CALL, Scene.ABSENT):
             return self.ending(game, output_size)
-        else:
-            self.corridor(game)
-            if game.scene is Scene.PETTING or (game.scene is Scene.PAUSED and game.resume_scene is Scene.PETTING):
-                self.petting(game)
-            self.hud(game, frame, gesture)
-            if game.scene is Scene.COUNTDOWN:
-                self.prompt(str(max(1, 3 - int(game.scene_time))), "Get ready to run")
-            elif game.scene is Scene.PAUSED:
-                self.prompt("Paused", "Open your palm again to resume")
-            elif game.tracking_hold:
-                self.prompt("Hand out of view", "Put your hand back in view", "Play resumes when tracking returns.")
+
+        self.corridor(game)
+        if game.scene is Scene.PETTING or (game.scene is Scene.PAUSED and game.resume_scene is Scene.PETTING):
+            self.petting(game)
+        self.hud(game, frame, gesture)
+        if game.scene is Scene.COUNTDOWN:
+            self.prompt(str(max(1, 3 - int(game.scene_time))), "Get ready to run")
+        elif game.scene is Scene.PAUSED:
+            self.prompt("Paused", "Open your palm again to resume")
+        elif game.tracking_hold:
+            self.prompt("Hand out of view", "Put your hand back in view", "Play resumes when tracking returns.")
         return self.surface
