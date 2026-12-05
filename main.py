@@ -1,7 +1,8 @@
-"""Windows entry point for Escape the 8 AM Class."""
+"""Entry point for Escape the 8 AM Class."""
 
 import argparse
 import os
+import sys
 from time import monotonic
 from typing import TYPE_CHECKING
 
@@ -44,7 +45,8 @@ class App:
             return HandCamera()
         except ImportError as error:
             pg.quit()
-            raise SystemExit(f"Camera dependencies unavailable. Run Install.cmd. {error}") from error
+            installer = "bash Play.command" if sys.platform == "darwin" else "Install.cmd"
+            raise SystemExit(f"Camera dependencies unavailable. Run {installer}. {error}") from error
 
     def start_run(self) -> None:
         self.start_hold_since = None

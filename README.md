@@ -1,10 +1,22 @@
 # Escape the 8 AM Class
 
-  A 2D Windows runner controlled by a webcam. Steer with your index finger, jump with a V sign, make a fist to slide, and open your palm to pause. Reach the exit within 60 seconds. Running the full course takes 50 seconds, and each cat encounter uses three seconds of the same clock. The hallway and obstacles speed up continuously, reaching about 2.7 times the starting pace near the exit. Obstacles stay fixed on the scrolling floor after they spawn. Dodge the campus buildings by steering around them. The curved-roof building is labeled A1, A2, A4, or A5 at random. The library always appears as A3. Each of the eight cats appears once in a shuffled order on the full course. A cat collision automatically plays a three-second petting scene. The player crouches with the striped backpack on and rubs the cat's head. The cat gently nuzzles the hand. Play resumes if time remains. A collision or timeout raises the Absent attendance card from the bottom over 1.8 seconds. Reaching the exit raises the Signed-in card over the same duration. The teacher calls for Nai Wa, then the card crossfades to Absent.
+  A 2D runner for Windows and macOS controlled by a webcam. Steer with your index finger, jump with a V sign, make a fist to slide, and open your palm to pause. Reach the exit within 60 seconds. Running the full course takes 50 seconds, and each cat encounter uses three seconds of the same clock. The hallway and obstacles speed up continuously, reaching about 2.7 times the starting pace near the exit. Obstacles stay fixed on the scrolling floor after they spawn. Dodge the campus buildings by steering around them. The curved-roof building is labeled A1, A2, A4, or A5 at random. The library always appears as A3. Each of the eight cats appears once in a shuffled order on the full course. A cat collision automatically plays a three-second petting scene. The player crouches with the striped backpack on and rubs the cat's head. The cat gently nuzzles the hand. Play resumes if time remains. A collision or timeout raises the Absent attendance card from the bottom over 1.8 seconds. Reaching the exit raises the Signed-in card over the same duration. The teacher calls for Nai Wa, then the card crossfades to Absent.
 
 ## Start the game
 
+### Windows
+
   To install on another Windows PC, copy the project folder, connect to the internet, and run **Install.cmd**. The script installs 64-bit Python 3.11 for the current user if needed, sets up the local environment, installs the packages in `requirements.txt`, and downloads the hand model if missing. Double-click **Play.cmd** to start the game.
+
+### macOS
+
+Use macOS 13 or later on Apple Silicon or Intel and install [64-bit Python 3.11](https://www.python.org/downloads/macos/). Open Apple's Terminal in the project folder and run:
+
+```bash
+bash Play.command
+```
+
+On the first run, the launcher creates a Mac virtual environment and installs the dependencies. Allow the camera prompt. If permission was denied earlier, enable Terminal or Python under **System Settings → Privacy & Security → Camera**, then relaunch. Use the Mac's built-in camera or a connected webcam.
 
 The game uses the default camera, plays game audio, and gives each run a 60-second time limit. Close the window to quit.
 
@@ -23,7 +35,8 @@ Keep your whole hand in view and face your palm toward the camera. You can switc
 
 | Path | Responsibility |
 | --- | --- |
-| `Play.cmd` and `Install.cmd` | Launch the game or install its dependencies. |
+| `Play.cmd` and `Install.cmd` | Windows launch and installation. |
+| `Play.command` | macOS installation and launch. |
 | `main.py` | Open the window, read player input, and run the game loop. |
 | `escape8am/hand_tracking.py` | Capture the latest camera frame and detect hand landmarks with MediaPipe Tasks. |
 | `escape8am/gestures.py` | Convert landmarks to steering and gesture events. |

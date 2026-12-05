@@ -1,4 +1,5 @@
 .venv/
+.venv-macos/
 .cache/
 __pycache__/
 models/*.download

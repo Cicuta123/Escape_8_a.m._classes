@@ -1,7 +1,9 @@
 """Read the newest webcam frame and track one hand with a pretrained model."""
 
 import os
+from concurrent.futures import Future, TimeoutError
 from dataclasses import dataclass
+from sys import platform
 from threading import Condition, Event, Lock, Thread
 from time import monotonic
 
@@ -23,6 +25,24 @@ class Frame:
     status: str = "Opening camera..."
 
 
+def request_macos_camera_access() -> Future[bool]:
+    """Request camera permission on the UI thread before opening a capture device."""
+    from AVFoundation import (
+        AVCaptureDevice, AVAuthorizationStatusAuthorized,
+        AVAuthorizationStatusNotDetermined, AVMediaTypeVideo,
+    )
+
+    permission: Future[bool] = Future()
+    status = AVCaptureDevice.authorizationStatusForMediaType_(AVMediaTypeVideo)
+    if status == AVAuthorizationStatusNotDetermined:
+        AVCaptureDevice.requestAccessForMediaType_completionHandler_(
+            AVMediaTypeVideo, lambda granted: permission.set_result(bool(granted)),
+        )
+    else:
+        permission.set_result(status == AVAuthorizationStatusAuthorized)
+    return permission
+
+
 class HandCamera:
     def __init__(self, index: int = 0):
         self.index = index
@@ -32,6 +52,9 @@ class HandCamera:
         self._raw_frame: tuple[float, np.ndarray] | None = None
         self._capture_error: str | None = None
         self._stop = Event()
+        self._permission = request_macos_camera_access() if platform == "darwin" else None
+        if self._permission is not None and not self._permission.done():
+            self._latest = Frame(0, status="Allow camera access in macOS.")
         self._capture_thread = Thread(target=self._capture, name="webcam-capture", daemon=True)
         self._inference_thread = Thread(target=self._infer, name="hand-inference", daemon=True)
         self._inference_thread.start()
@@ -52,25 +75,42 @@ class HandCamera:
 
     def _capture(self) -> None:
         try:
+            if self._permission is not None and not self._wait_for_permission(self._permission):
+                if not self._stop.is_set():
+                    self._capture_failed("Enable Camera in macOS Settings.")
+                return
             self._capture_with_fallback()
         except Exception as error:
             print(f"Camera capture error: {error}", flush=True)
             self._capture_failed("Camera failed. Check the device.")
 
+    def _wait_for_permission(self, permission: Future[bool]) -> bool:
+        while not self._stop.is_set():
+            try:
+                return permission.result(timeout=0.1)
+            except TimeoutError:
+                continue
+        return False
+
     def _capture_with_fallback(self) -> None:
-        # On this computer DirectShow had a lower frame age. Media Foundation
-        # and the default backend can still open cameras that require them.
-        for backend in (cv2.CAP_DSHOW, cv2.CAP_MSMF, cv2.CAP_ANY):
+        if platform == "darwin":
+            backends = (cv2.CAP_AVFOUNDATION,)
+        elif platform == "win32":
+            backends = (cv2.CAP_DSHOW, cv2.CAP_MSMF, cv2.CAP_ANY)
+        else:
+            backends = (cv2.CAP_ANY,)
+        for backend in backends:
             if self._stop.is_set():
                 return
             camera = cv2.VideoCapture(self.index, backend)
             try:
                 if not camera.isOpened():
                     continue
-                camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-                camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-                camera.set(cv2.CAP_PROP_FPS, 30)
-                camera.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+                if platform != "darwin":
+                    camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+                    camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+                    camera.set(cv2.CAP_PROP_FPS, 30)
+                    camera.set(cv2.CAP_PROP_BUFFERSIZE, 1)
                 if self._read_frames(camera):
                     return
             finally:
@@ -111,7 +151,8 @@ class HandCamera:
     def _infer(self) -> None:
         try:
             if not MODEL_PATH.is_file():
-                self._publish(Frame(monotonic(), status="Model missing. Run Install.cmd."))
+                installer = "Play.command" if platform == "darwin" else "Install.cmd"
+                self._publish(Frame(monotonic(), status=f"Model missing. Run {installer}."))
                 return
             detector = mp.tasks.vision
             options = detector.HandLandmarkerOptions(
