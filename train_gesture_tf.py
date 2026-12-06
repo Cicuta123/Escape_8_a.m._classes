@@ -4,8 +4,7 @@ Usage:
     .venv-macos/bin/python train_gesture_tf.py
 
 Outputs:
-    models/gesture_net.keras        Full Keras model (Functional API + custom Attention layer)
-    models/gesture_net.tflite       TFLite model for <0.5 ms real-time inference in-game
+    models/gesture_net.weights.npz Compressed weights for the in-game Keras model
     reports/training_curves.png     Train/Validation Loss & Accuracy curves
     reports/confusion_matrix.png    Held-out Test Set confusion matrix
 """
@@ -14,7 +13,6 @@ from __future__ import annotations
 
 import math
 import os
-from pathlib import Path
 
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 
@@ -28,7 +26,6 @@ from escape8am.paths import PROJECT_DIR
 from escape8am.tf_gesture import (
     CLASS_NAMES,
     FEATURE_DIM,
-    GESTURE_TFLITE_PATH,
     GESTURE_WEIGHTS_PATH,
     NUM_CLASSES,
     WINDOW_SIZE,

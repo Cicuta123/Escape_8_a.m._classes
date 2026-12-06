@@ -124,12 +124,12 @@ class Screen:
         self.dim.fill((9, 15, 30, 174))
         self.title_background = self._load_title_background()
         self.gesture_icons = pg.image.load(GESTURE_ICONS).convert_alpha()
-        self.road_tile = self._load_road_tile()
-        self.road_strip = self._tile_vertical(self.road_tile, HEIGHT + self.road_tile.get_height())
-        self.bridge_deck_tile = self._build_bridge_deck_tile()
-        self.bridge_deck_strip = self._tile_vertical(self.bridge_deck_tile, HEIGHT + self.bridge_deck_tile.get_height())
-        self.lake_tile = self._build_lake_tile()
-        self.lake_strip = self._tile_2d(self.lake_tile, 320 + self.lake_tile.get_width(), HEIGHT + self.lake_tile.get_height())
+        self.road_tile = self._load_track_tile(ROAD_TILE)
+        self.road_strip = self._tile_surface(self.road_tile, self.road_tile.get_width(), HEIGHT + self.road_tile.get_height())
+        self.bridge_deck_tile = self._load_track_tile(BRIDGE_WOOD_TILE)
+        self.bridge_deck_strip = self._tile_surface(self.bridge_deck_tile, self.bridge_deck_tile.get_width(), HEIGHT + self.bridge_deck_tile.get_height())
+        self.lake_tile = pg.image.load(BRIDGE_WATER_TILE).convert()
+        self.lake_strip = self._tile_surface(self.lake_tile, 320 + self.lake_tile.get_width(), HEIGHT + self.lake_tile.get_height())
         self.bridge_shadow = pg.Surface((14, HEIGHT), pg.SRCALPHA).convert_alpha()
         self.bridge_shadow.fill((28, 48, 46, 86))
         self.crash_frame_paths = sorted(CRASH_FRAMES_DIR.glob("frame_*.jpg"))
@@ -177,15 +177,7 @@ class Screen:
         return pg.transform.smoothscale(crop, (WIDTH, HEIGHT))
 
     @staticmethod
-    def _tile_vertical(tile: pg.Surface, total_height: int) -> pg.Surface:
-        strip = pg.Surface((tile.get_width(), total_height)).convert()
-        th = tile.get_height()
-        for y in range(0, total_height, th):
-            strip.blit(tile, (0, y))
-        return strip
-
-    @staticmethod
-    def _tile_2d(tile: pg.Surface, total_width: int, total_height: int) -> pg.Surface:
+    def _tile_surface(tile: pg.Surface, total_width: int, total_height: int) -> pg.Surface:
         strip = pg.Surface((total_width, total_height)).convert()
         tw, th = tile.get_size()
         for y in range(0, total_height, th):
@@ -194,26 +186,13 @@ class Screen:
         return strip
 
     @staticmethod
-    def _load_road_tile() -> pg.Surface:
-        tile = pg.image.load(ROAD_TILE).convert()
+    def _load_track_tile(path: Path) -> pg.Surface:
+        tile = pg.image.load(path).convert()
         road_width = ROAD_RIGHT - ROAD_LEFT
-        if tile.get_width() != road_width:
-            height = round(tile.get_height() * road_width / tile.get_width())
-            tile = pg.transform.smoothscale(tile, (road_width, height))
-        return tile
-
-    @staticmethod
-    def _build_bridge_deck_tile() -> pg.Surface:
-        tile = pg.image.load(BRIDGE_WOOD_TILE).convert()
-        width = ROAD_RIGHT - ROAD_LEFT
-        if tile.get_width() != width:
-            height = round(tile.get_height() * width / tile.get_width())
-            tile = pg.transform.smoothscale(tile, (width, height)).convert()
-        return tile
-
-    @staticmethod
-    def _build_lake_tile() -> pg.Surface:
-        return pg.image.load(BRIDGE_WATER_TILE).convert()
+        if tile.get_width() == road_width:
+            return tile
+        height = round(tile.get_height() * road_width / tile.get_width())
+        return pg.transform.smoothscale(tile, (road_width, height))
 
     @staticmethod
     def _load_dorm_scene() -> pg.Surface:
@@ -280,7 +259,7 @@ class Screen:
         span_h = bot_y - top_y
 
         if span_h > 0:
-            # 1. Flowing desaturated lake water via 2 single pre-tiled blits (zero allocations!).
+            # Offset the tiled water separately from the deck to show a current.
             lake_w, lake_h = self.lake_tile.get_size()
             src_x = lake_w - (int(elapsed * 26.0) % lake_w)
             src_y = (lake_h - (int(distance * 0.58 + elapsed * 14.0) % lake_h)) + top_y
@@ -294,30 +273,34 @@ class Screen:
             self.surface.blit(self.bridge_shadow, (ROAD_LEFT - 28, top_y), (0, 0, 14, span_h))
             self.surface.blit(self.bridge_shadow, (ROAD_RIGHT + 14, top_y), (0, 0, 14, span_h))
 
-            # 2. Dark weathered wooden plank bridge deck via 1 single pre-tiled blit.
             deck_h = self.bridge_deck_tile.get_height()
             deck_src_y = (deck_h - (int(distance) % deck_h)) + top_y
             self.surface.blit(self.bridge_deck_strip, (ROAD_LEFT, top_y), (0, deck_src_y, ROAD_RIGHT - ROAD_LEFT, span_h))
 
-            # 3. Sleek painted terracotta-red metal railings matching the reference.
-            prev_clip = self.surface.get_clip()
-            self.surface.set_clip(pg.Rect(0, top_y, WIDTH, span_h))
-            rail_step = 76
-            rail_off = int(distance) % rail_step
-            for rx in (ROAD_LEFT - 14, ROAD_RIGHT):
-                pg.draw.rect(self.surface, (150, 46, 42), (rx, top_y, 14, span_h))
-                pg.draw.rect(self.surface, (198, 72, 62), (rx + 2, top_y, 10, span_h))
-                pg.draw.line(self.surface, (230, 120, 104), (rx + 4, top_y), (rx + 4, bot_y), 2)
-                pg.draw.line(self.surface, (92, 28, 26), (rx, top_y), (rx, bot_y), 1)
-                pg.draw.line(self.surface, (92, 28, 26), (rx + 13, top_y), (rx + 13, bot_y), 1)
-                for ry in range(rail_off - rail_step, HEIGHT, rail_step):
-                    if top_y <= ry <= bot_y:
-                        pg.draw.rect(self.surface, (166, 48, 44), (rx - 2, ry - 6, 18, 12))
-                        pg.draw.rect(self.surface, (96, 28, 26), (rx - 2, ry - 6, 18, 12), 1)
-                        pg.draw.line(self.surface, (232, 132, 114), (rx, ry - 4), (rx + 14, ry - 4), 1)
-            self.surface.set_clip(prev_clip)
+            self._draw_bridge_rails(distance, top_y, bot_y)
 
-        # 4. Seamless bridge abutments & green lakeside banks at both entry and exit.
+        self._draw_bridge_landings(enter_y, exit_y)
+
+    def _draw_bridge_rails(self, distance: float, top_y: int, bot_y: int) -> None:
+        span_h = bot_y - top_y
+        prev_clip = self.surface.get_clip()
+        self.surface.set_clip(pg.Rect(0, top_y, WIDTH, span_h))
+        rail_step = 76
+        rail_off = int(distance) % rail_step
+        for rx in (ROAD_LEFT - 14, ROAD_RIGHT):
+            pg.draw.rect(self.surface, (150, 46, 42), (rx, top_y, 14, span_h))
+            pg.draw.rect(self.surface, (198, 72, 62), (rx + 2, top_y, 10, span_h))
+            pg.draw.line(self.surface, (230, 120, 104), (rx + 4, top_y), (rx + 4, bot_y), 2)
+            pg.draw.line(self.surface, (92, 28, 26), (rx, top_y), (rx, bot_y), 1)
+            pg.draw.line(self.surface, (92, 28, 26), (rx + 13, top_y), (rx + 13, bot_y), 1)
+            for ry in range(rail_off - rail_step, HEIGHT, rail_step):
+                if top_y <= ry <= bot_y:
+                    pg.draw.rect(self.surface, (166, 48, 44), (rx - 2, ry - 6, 18, 12))
+                    pg.draw.rect(self.surface, (96, 28, 26), (rx - 2, ry - 6, 18, 12), 1)
+                    pg.draw.line(self.surface, (232, 132, 114), (rx, ry - 4), (rx + 14, ry - 4), 1)
+        self.surface.set_clip(prev_clip)
+
+    def _draw_bridge_landings(self, enter_y: int, exit_y: int) -> None:
         for edge_y, is_entry in ((enter_y, True), (exit_y, False)):
             if -42 <= edge_y <= HEIGHT + 42:
                 # Stone bridge abutment connecting red brick walkway <-> wood deck.

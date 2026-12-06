@@ -1,16 +1,23 @@
-"""Generated sound effects and the prerecorded roll-call voice."""
+"""Audio assets, music, and scene-synchronized effects."""
 
 from array import array
 from math import pi, sin
 
 import pygame as pg
 
+from .game import BRIDGE_LENGTH, DORM_ARRIVAL_DURATION, PLAYER_Y, Game, Scene
 from .paths import ASSETS_DIR
+
+
+AUDIO_DIR = ASSETS_DIR / "audio"
+RUN_SCENES = (Scene.RUN, Scene.PETTING)
+CUTSCENE_CHANNELS = {"crash_bgm": Scene.CRASH, "warning": Scene.ABSENT, "call": Scene.ROLL_CALL}
 
 
 class Sounds:
     def __init__(self) -> None:
         self.effects: dict[str, pg.mixer.Sound] = {}
+        self.special_channels: dict[str, pg.mixer.Channel] = {}
         self.cat_channel = None
         self.cat_wait = 0.0
         self.cat_index = 0
@@ -45,32 +52,28 @@ class Sounds:
             }
             for name, notes in effects.items():
                 self.effects[name] = self._make(notes)
-            # Audio sources and license: assets/audio/AUDIO-SOURCES.txt.
-            # All audio clips live in assets/audio/.
-            for name, candidates in {
-                "jump": ("audio/jump.wav",),
-                "slide": ("audio/slide.wav",),
-                "call": ("audio/roll-call.wav",),
-                "start": ("audio/start.wav",),
-                "hit": ("audio/hit.wav",),
-                "pet": ("audio/pet.wav",),
-                "win": ("audio/win.wav",),
-                "stamp": ("audio/stamp.wav",),
-                "warning": ("audio/warning-voice.wav",),
-                "crash_bgm": ("audio/crash-bgm.wav",),
-                "cat_0": ("audio/cat_0.wav",),
-                "cat_1": ("audio/cat_1.wav",),
-                "brook": ("audio/brook.wav",),
-                "duck": ("audio/duck.wav",),
-                "dorm_step": ("audio/dorm-step.wav",),
+            # Missing or unreadable recordings keep their generated fallback tones.
+            for name, filename in {
+                "jump": "jump.wav",
+                "slide": "slide.wav",
+                "call": "roll-call.wav",
+                "start": "start.wav",
+                "hit": "hit.wav",
+                "pet": "pet.wav",
+                "win": "win.wav",
+                "stamp": "stamp.wav",
+                "warning": "warning-voice.wav",
+                "crash_bgm": "crash-bgm.wav",
+                "cat_0": "cat_0.wav",
+                "cat_1": "cat_1.wav",
+                "brook": "brook.wav",
+                "duck": "duck.wav",
+                "dorm_step": "dorm-step.wav",
             }.items():
-                for filename in candidates:
-                    audio_path = ASSETS_DIR / filename
-                    if not audio_path.is_file():
-                        continue
+                path = AUDIO_DIR / filename
+                if path.is_file():
                     try:
-                        self.effects[name] = pg.mixer.Sound(str(audio_path))
-                        break
+                        self.effects[name] = pg.mixer.Sound(str(path))
                     except pg.error:
                         pass
         except pg.error:
@@ -103,18 +106,34 @@ class Sounds:
             else:
                 effect.play()
 
-    def update_scene(self, scene: str) -> None:
-        # Cutscene audio must never carry into running or a new attempt.
-        for name, allowed_scene in (("crash_bgm", "CRASH"), ("warning", "ABSENT"), ("call", "ROLL_CALL")):
-            channel = getattr(self, "special_channels", {}).get(name)
-            if channel is not None and scene != allowed_scene:
+    def update(self, game: Game, dt: float) -> None:
+        """Update audio using the game state after each frame."""
+        scene = game.scene
+        self._stop_inactive_cutscene_audio(scene)
+        self._update_music(scene, game.tracking_hold)
+        self._update_dorm_steps(scene, game.scene_time)
+        self._update_petting(dt, scene is Scene.PETTING)
+
+        bridge_start = game.bridge_start_distance
+        on_bridge = (
+            scene in RUN_SCENES
+            and not game.tracking_hold
+            and bridge_start is not None
+            and PLAYER_Y <= game.distance - bridge_start <= PLAYER_Y + BRIDGE_LENGTH
+        )
+        self._update_bridge(dt, on_bridge)
+
+    def _stop_inactive_cutscene_audio(self, scene: Scene) -> None:
+        for name, allowed_scene in CUTSCENE_CHANNELS.items():
+            channel = self.special_channels.get(name)
+            if channel is not None and scene is not allowed_scene:
                 channel.stop()
 
-    def update_music(self, scene: str, tracking_hold: bool = False) -> None:
+    def _update_music(self, scene: Scene, tracking_hold: bool) -> None:
         if not pg.mixer.get_init():
             return
-        running = scene in ("RUN", "PETTING", "DORM_ARRIVAL")
-        paused = scene == "PAUSED" or (scene in ("RUN", "PETTING") and tracking_hold)
+        running = scene in RUN_SCENES or scene is Scene.DORM_ARRIVAL
+        paused = scene is Scene.PAUSED or (scene in RUN_SCENES and tracking_hold)
         if paused:
             if self.music_started and not self.music_paused:
                 pg.mixer.music.pause()
@@ -126,7 +145,7 @@ class Sounds:
             self.music_started = self.music_paused = False
             return
         if not self.music_started:
-            path = ASSETS_DIR / "audio" / "run-bgm.ogg"
+            path = AUDIO_DIR / "run-bgm.ogg"
             if not path.is_file():
                 return
             try:
@@ -139,13 +158,11 @@ class Sounds:
         elif self.music_paused:
             pg.mixer.music.unpause()
         self.music_paused = False
-        pg.mixer.music.set_volume(0.15 if scene == "PETTING" else 0.25)
+        pg.mixer.music.set_volume(0.15 if scene is Scene.PETTING else 0.25)
 
-    def update_dorm_steps(self, scene: str, scene_time: float) -> None:
-        from .game import DORM_ARRIVAL_DURATION
-
-        channel = getattr(self, "special_channels", {}).get("dorm_step")
-        if scene != "DORM_ARRIVAL":
+    def _update_dorm_steps(self, scene: Scene, scene_time: float) -> None:
+        channel = self.special_channels.get("dorm_step")
+        if scene is not Scene.DORM_ARRIVAL:
             self.dorm_step_index = -1
             if channel is not None:
                 channel.stop()
@@ -162,7 +179,7 @@ class Sounds:
                 channel.set_volume(0.6 - 0.25 * run_t)
                 channel.play(effect)
 
-    def update_petting(self, dt: float, active: bool) -> None:
+    def _update_petting(self, dt: float, active: bool) -> None:
         if not active:
             if self.cat_channel is not None:
                 self.cat_channel.stop()
@@ -180,7 +197,7 @@ class Sounds:
         self.cat_index = 1 - self.cat_index
         self.cat_wait = effect.get_length() + 0.2
 
-    def update_bridge(self, dt: float, active: bool) -> None:
+    def _update_bridge(self, dt: float, active: bool) -> None:
         if not active:
             for channel in (self.brook_channel, self.duck_channel):
                 if channel is not None:
