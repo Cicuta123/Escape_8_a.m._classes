@@ -21,7 +21,7 @@ crash-bgm.wav: from the upstream repository (moved here from assets/ on 2026-12-
 
 hit.wav: user-provided barrelBreak.wav, copied without audio changes on 2026-12-06. Original author/license not supplied.
 
-cat_0.wav, cat_1.wav: user-provided recordings, converted to mono 22050 Hz PCM WAV on 2026-12-06; alternating during petting with a 0.2-second gap. Original author/license not supplied.
+cat_0.wav, cat_1.wav: user-provided recordings, converted to mono 22050 Hz PCM WAV on 2026-12-06. Each plays once per petting encounter, with a 0.6-second gap. Original author/license not supplied.
 
 brook.wav: user-requested babblingBrook.wav from Downloads/Ambient.
 duck.wav: user-provided Duck.wav. Both converted to 22050 Hz mono PCM; original author/license not supplied.
@@ -30,7 +30,7 @@ warning-voice.wav: audio extracted from user-provided 68527593d5d462c030bd4e1475
 
 2026-12-06 update: warning-voice.wav replaced by user-provided 1206.MP3, converted to 22050 Hz mono PCM. Supersedes the previous MP4 recording.
 
-run-bgm.ogg: user-provided 1206(1).MP3, converted to Ogg Vorbis on 2026-12-06. Loops during RUN/PETTING; playback gain 25%, reduced to 15% during petting; pauses with gameplay and stops on crash or arrival.
+run-bgm.ogg: user-provided 1206(1).MP3, converted to Ogg Vorbis on 2026-12-06. Loops during running, petting, and dorm arrival at 30% volume, with 15% during petting. Pauses with gameplay and stops on crash or during the attendance ending.
 
 dorm-step.wav: user-provided sandyStep.wav, converted to 22050 Hz mono PCM. Triggered at foot-plant animation frames during dorm arrival; volume decreases with distance.
 

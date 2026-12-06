@@ -11,7 +11,15 @@ from .paths import ASSETS_DIR
 
 AUDIO_DIR = ASSETS_DIR / "audio"
 RUN_SCENES = (Scene.RUN, Scene.PETTING)
+CAT_MEOWS = ("cat_0", "cat_1")
 CUTSCENE_CHANNELS = {"crash_bgm": Scene.CRASH, "warning": Scene.ABSENT, "call": Scene.ROLL_CALL}
+EFFECT_VOLUMES = {
+    "jump": 0.2,
+    "slide": 0.25,
+    "hit": 0.15,
+    "crash_bgm": 0.15,
+    "warning": 0.4,
+}
 
 
 class Sounds:
@@ -19,6 +27,7 @@ class Sounds:
         self.effects: dict[str, pg.mixer.Sound] = {}
         self.special_channels: dict[str, pg.mixer.Channel] = {}
         self.cat_channel = None
+        self.cat_paused = False
         self.cat_wait = 0.0
         self.cat_index = 0
         self.brook_channel = None
@@ -94,12 +103,12 @@ class Sounds:
         return pg.mixer.Sound(buffer=samples.tobytes())
 
     def play(self, name: str) -> None:
-        if name == "pet" and "cat_0" in self.effects and "cat_1" in self.effects:
-            return  # The animation update schedules alternating meows.
+        if name == "pet" and all(meow in self.effects for meow in CAT_MEOWS):
+            return  # The petting update plays the two recordings.
         effect = self.effects.get(name)
         if effect is not None:
-            if name in ("jump", "slide"):
-                effect.set_volume(0.45 if name == "jump" else 0.65)
+            if name in EFFECT_VOLUMES:
+                effect.set_volume(EFFECT_VOLUMES[name])
             channel = self.special_channels.get(name)
             if channel is not None:
                 channel.play(effect)
@@ -112,7 +121,7 @@ class Sounds:
         self._stop_inactive_cutscene_audio(scene)
         self._update_music(scene, game.tracking_hold)
         self._update_dorm_steps(scene, game.scene_time)
-        self._update_petting(dt, scene is Scene.PETTING)
+        self._update_petting(dt, game)
 
         bridge_start = game.bridge_start_distance
         on_bridge = (
@@ -158,7 +167,7 @@ class Sounds:
         elif self.music_paused:
             pg.mixer.music.unpause()
         self.music_paused = False
-        pg.mixer.music.set_volume(0.15 if scene is Scene.PETTING else 0.25)
+        pg.mixer.music.set_volume(0.15 if scene is Scene.PETTING else 0.3)
 
     def _update_dorm_steps(self, scene: Scene, scene_time: float) -> None:
         channel = self.special_channels.get("dorm_step")
@@ -179,23 +188,33 @@ class Sounds:
                 channel.set_volume(0.6 - 0.25 * run_t)
                 channel.play(effect)
 
-    def _update_petting(self, dt: float, active: bool) -> None:
-        if not active:
+    def _update_petting(self, dt: float, game: Game) -> None:
+        if game.scene is Scene.PAUSED and game.resume_scene is Scene.PETTING:
+            if self.cat_channel is not None and not self.cat_paused:
+                self.cat_channel.pause()
+                self.cat_paused = True
+            return
+        if game.scene is not Scene.PETTING:
             if self.cat_channel is not None:
                 self.cat_channel.stop()
                 self.cat_channel = None
+            self.cat_paused = False
             self.cat_wait = 0.0
+            self.cat_index = 0
             return
-        if not all(name in self.effects for name in ("cat_0", "cat_1")):
+        if self.cat_paused:
+            self.cat_channel.unpause()
+            self.cat_paused = False
+        if self.cat_index >= len(CAT_MEOWS) or not all(meow in self.effects for meow in CAT_MEOWS):
             return
         self.cat_wait -= dt
         if self.cat_wait > 0 or (self.cat_channel and self.cat_channel.get_busy()):
             return
-        effect = self.effects[f"cat_{self.cat_index}"]
+        effect = self.effects[CAT_MEOWS[self.cat_index]]
         self.cat_channel = self.special_channels["cat"]
         self.cat_channel.play(effect)
-        self.cat_index = 1 - self.cat_index
-        self.cat_wait = effect.get_length() + 0.2
+        self.cat_index += 1
+        self.cat_wait = effect.get_length() + 0.6
 
     def _update_bridge(self, dt: float, active: bool) -> None:
         if not active:
