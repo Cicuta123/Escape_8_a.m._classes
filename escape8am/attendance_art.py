@@ -32,13 +32,13 @@ class AttendanceArt:
         absent = pg.transform.smoothscale(self.absent_card, size)
         return signed_in, absent
 
-    def draw(self, output: pg.Surface, game: Game) -> None:
+    def draw(self, output: pg.Surface, game: Game, center_x: int | None = None) -> None:
         scale = output.get_height() / HEIGHT
         signed_in, absent = self._scaled_cards(max(1, round(ATTENDANCE_HEIGHT * scale)))
         card = signed_in if game.escaped else absent
-        center_x = output.get_width() // 2
+        cx = output.get_width() // 2 if center_x is None else center_x
         top = round(ATTENDANCE_TOP * scale)
-        rect = card.get_rect(midtop=(center_x, top))
+        rect = card.get_rect(midtop=(cx, top))
         is_failure = game.scene is Scene.ABSENT and not game.escaped
         if game.scene is Scene.SUCCESS or is_failure:
             progress = min(1.0, game.scene_time / ATTENDANCE_RISE_DURATION)

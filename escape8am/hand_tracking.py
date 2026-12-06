@@ -106,10 +106,10 @@ class HandCamera:
             try:
                 if not camera.isOpened():
                     continue
+                camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+                camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+                camera.set(cv2.CAP_PROP_FPS, 30)
                 if platform != "darwin":
-                    camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-                    camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-                    camera.set(cv2.CAP_PROP_FPS, 30)
                     camera.set(cv2.CAP_PROP_BUFFERSIZE, 1)
                 if self._read_frames(camera):
                     return
@@ -176,15 +176,27 @@ class HandCamera:
     def _track_frames(self, landmarker) -> None:
         timestamp = 0.0
         last_ms = -1
+        next_infer = 0.0
+        min_interval = 1.0 / 35.0
         while True:
             raw_frame = self._wait_for_frame(timestamp)
             if raw_frame is None:
                 return
             timestamp, bgr = raw_frame
+            now = monotonic()
+            if now < next_infer:
+                self._stop.wait(next_infer - now)
+                if self._stop.is_set():
+                    return
+                with self._input:
+                    if self._raw_frame is not None and self._raw_frame[0] > timestamp:
+                        raw_frame = self._raw_frame
+                timestamp, bgr = raw_frame
+            next_infer = monotonic() + min_interval
             last_ms = max(last_ms + 1, int(timestamp * 1000))
             prepared = prepare_frame(bgr)
             result = landmarker.detect_for_video(to_mp_image(prepared), last_ms)
-            preview = cv2.resize(prepared, (256, 192), interpolation=cv2.INTER_AREA)
+            preview = cv2.resize(prepared, (224, 168), interpolation=cv2.INTER_LINEAR)
             landmarks = result.hand_landmarks
             points = [(point.x, point.y) for point in landmarks[0]] if landmarks else []
             self._publish(Frame(timestamp, preview, points, "Tracking hand" if points else "Show one hand to the camera"))
@@ -198,7 +210,7 @@ class HandCamera:
 
 
 def prepare_frame(bgr: np.ndarray) -> np.ndarray:
-    bgr = cv2.resize(bgr, (384, 288), interpolation=cv2.INTER_AREA)
+    bgr = cv2.resize(bgr, (320, 240), interpolation=cv2.INTER_LINEAR)
     return cv2.cvtColor(cv2.flip(bgr, 1), cv2.COLOR_BGR2RGB)
 
 

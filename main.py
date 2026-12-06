@@ -78,10 +78,11 @@ class App:
         self.game.tracking_hold = self.game.scene is Scene.RUN and not fresh
         if not fresh:
             return None, ""
+        conf = f" ({round(self.controls.confidence * 100)}%)" if self.controls.classifier.ready and self.controls.confidence > 0 else ""
         if self.controls.candidate:
-            label = GESTURE_NAMES[self.controls.candidate]
+            label = f"{GESTURE_NAMES[self.controls.candidate]}{conf}"
         elif self.controls.steering:
-            label = "Index finger: steer"
+            label = f"Index finger: steer{conf}"
         elif self.frame and self.frame.points:
             label = "Point to steer"
         else:
@@ -113,8 +114,9 @@ class App:
                 surface = self.screen.render(
                     self.game, self.frame, gesture, self.start_progress, output_size=view.size,
                 )
-                self.window.fill((10, 15, 26))
-                image = surface if view.size == surface.get_size() else pg.transform.smoothscale(surface, view.size)
+                if view.size != self.window.get_size():
+                    self.window.fill((10, 15, 26))
+                image = surface if view.size == surface.get_size() else pg.transform.scale(surface, view.size)
                 self.window.blit(image, view)
                 pg.display.flip()
         finally:

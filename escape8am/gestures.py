@@ -1,14 +1,15 @@
 """Translate hand landmarks into continuous steering and one-shot actions."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import exp, hypot
 
 from .game import Action, PLAYER_LEFT, PLAYER_RIGHT
+from .tf_gesture import TFGestureClassifier
 
 
 FINGER_JOINTS = ((5, 6, 8), (9, 10, 12), (13, 14, 16), (17, 18, 20))
 START_HOLD_SECONDS = 0.9
-HOLD_SECONDS = {Action.JUMP: 0.025, Action.SLIDE: 0.028, Action.PAUSE: 0.24}
+HOLD_SECONDS = {Action.JUMP: 0.0, Action.SLIDE: 0.0, Action.PAUSE: 0.22}
 NEUTRAL_RELEASE = 0.065
 MAX_FRAME_GAP = 0.18
 
@@ -53,6 +54,8 @@ class GestureInput:
     steering: bool = False
     target: float | None = None
     last_seen: float = 0.0
+    confidence: float = 0.0
+    classifier: TFGestureClassifier = field(default_factory=TFGestureClassifier, repr=False)
 
     def feed(self, points: list[tuple[float, float]], now: float) -> Action | None:
         self.steering = False
@@ -61,14 +64,20 @@ class GestureInput:
             if now - self.last_seen > 0.35:
                 self.latched = None
                 self.neutral_since = None
+                self.classifier.reset()
             return None
 
         gap = now - self.last_seen
         if gap > MAX_FRAME_GAP:
             self.candidate = None
             self.neutral_since = None
+            self.classifier.reset()
         self.last_seen = now
-        action, self.steering = classify(points)
+        if self.classifier.ready:
+            action, self.steering, self.confidence = self.classifier.predict(points)
+        else:
+            action, self.steering = classify(points)
+            self.confidence = 1.0 if (action is not None or self.steering) else 0.0
         if self.steering:
             fraction = max(0.0, min(1.0, (points[8][0] - self.left) / (self.right - self.left)))
             position = PLAYER_LEFT + (PLAYER_RIGHT - PLAYER_LEFT) * fraction

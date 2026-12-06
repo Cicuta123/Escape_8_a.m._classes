@@ -16,6 +16,8 @@ class Sounds:
                 pg.mixer.init(frequency=22050, size=-16, channels=1)
             effects = {
                 "start": [(392, 0.09), (523, 0.15)],
+                "signin": [(523, 0.08), (659, 0.08), (784, 0.15)],
+                "dash": [(330, 0.06), (494, 0.06), (659, 0.13)],
                 "jump": [(392, 0.06), (659, 0.12)],
                 "slide": [(327, 0.055), (210, 0.11)],
                 "hit": [(190, 0.08), (105, 0.13)],
@@ -23,15 +25,21 @@ class Sounds:
                 "win": [(523, 0.12), (659, 0.12), (784, 0.29)],
                 "call": [(587, 0.13), (440, 0.21)],
                 "stamp": [(88, 0.16)],
+                "warning": [(220, 0.10), (185, 0.18)],
             }
             for name, notes in effects.items():
                 self.effects[name] = self._make(notes)
-            roll_call = ASSETS_DIR / "roll-call.wav"
-            if roll_call.is_file():
-                try:
-                    self.effects["call"] = pg.mixer.Sound(str(roll_call))
-                except pg.error:
-                    pass
+            for name, filename in (
+                ("call", "roll-call.wav"),
+                ("warning", "warning-voice.wav"),
+                ("crash_bgm", "crash-bgm.wav"),
+            ):
+                clip = ASSETS_DIR / filename
+                if clip.is_file():
+                    try:
+                        self.effects[name] = pg.mixer.Sound(str(clip))
+                    except pg.error:
+                        pass
         except pg.error:
             self.effects.clear()
 

@@ -1,6 +1,7 @@
 """Draw the campus title screen, gameplay, and attendance endings."""
 
 from functools import lru_cache
+from math import cos, pi, sin
 from os import name as os_name
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -11,8 +12,11 @@ from .attendance_art import AttendanceArt
 from .cat_art import CatArt
 from .character import RunnerArt
 from .game import (
-    CURVED_ROOF_BUILDINGS, HEIGHT, LANES, OBSTACLE_STYLES, PLAYER_Y,
-    PET_DURATION, ROAD_LEFT, ROAD_RIGHT, START_SPEED, WIDTH,
+    ATTENDANCE_FADE_DURATION, ATTENDANCE_RISE_DURATION, BRIDGE_LENGTH,
+    CRASH_DURATION, CRASH_FPS, CURVED_ROOF_BUILDINGS, DORM_ARRIVAL_DURATION,
+    HEIGHT, INTRO_CHECKIN_END, INTRO_DURATION, INTRO_SIGNIN_END,
+    LANES, OBSTACLE_STYLES, PLAYER_Y, PET_DURATION,
+    ROAD_LEFT, ROAD_RIGHT, START_SPEED, WIDTH,
     Action, Game, Scene,
 )
 from .gestures import START_HOLD_SECONDS
@@ -39,12 +43,19 @@ STONE = (234, 217, 192)
 MORTAR = (202, 171, 140)
 BRICK = (188, 104, 75)
 BRICK_EDGE = (136, 72, 51)
+CURB = (224, 219, 206)
+CURB_EDGE = (158, 151, 138)
 LANE_MARK = (255, 247, 225)
 WARM_SHADOW = (145, 113, 84)
 BAR_TRACK = (208, 224, 211)
 
 TITLE_BACKGROUND = ASSETS_DIR / "campus-gate.jpg"
 COURTYARD_BACKGROUND = ASSETS_DIR / "campus-courtyard.jpg"
+ROAD_TILE = ASSETS_DIR / "xmum-road-tile.png"
+BRIDGE_WOOD_TILE = ASSETS_DIR / "bridge-wood-tile.png"
+BRIDGE_WATER_TILE = ASSETS_DIR / "bridge-water-tile.png"
+CRASH_FRAMES_DIR = ASSETS_DIR / "crash-frames"
+DORM_CARTOON = ASSETS_DIR / "dorm-lingyun8-cartoon.jpg"
 GESTURE_ICONS = ASSETS_DIR / "gesture-icons.png"
 ICON_WIDTH = 48
 CAMERA_PANEL = pg.Rect(843, 85, 254, 285)
@@ -75,35 +86,67 @@ def use_font(*, heading=False) -> str | None:
     return pg.font.match_font(family, bold=heading)
 
 
+def use_cjk_font() -> str | None:
+    if os_name == "nt":
+        font_dir = Path("C:/Windows/Fonts")
+        for name in ("msyhbd.ttc", "msyh.ttc", "simhei.ttf"):
+            if (font_dir / name).is_file():
+                return str(font_dir / name)
+        return pg.font.match_font("Microsoft YaHei,SimHei")
+    for path in (
+        "/System/Library/Fonts/Hiragino Sans GB.ttc",
+        "/System/Library/Fonts/STHeiti Medium.ttc",
+        "/System/Library/Fonts/Supplemental/Songti.ttc",
+    ):
+        if Path(path).is_file():
+            return path
+    return pg.font.match_font("Hiragino Sans GB,PingFang SC,Noto Sans CJK SC,WenQuanYi Micro Hei")
+
+
 class Screen:
     def __init__(self) -> None:
-        self.surface = pg.Surface((WIDTH, HEIGHT))
+        self.surface = pg.Surface((WIDTH, HEIGHT)).convert()
         self.runner_art = RunnerArt()
         self.cat_art = CatArt()
         self.buildings = self._load_buildings()
         self.attendance_art = AttendanceArt()
+        card = self.attendance_art.signed_in_card
+        card_h = 468
+        card_w = round(card_h * card.get_width() / card.get_height())
+        self.intro_signin_card = pg.transform.smoothscale(card, (card_w, card_h)).convert()
         self.font_path = use_font()
         self.heading_font = use_font(heading=True)
-        self.fonts: dict[tuple[int, bool, bool], pg.font.Font] = {}
+        self.cjk_font_path = use_cjk_font() or self.font_path
+        self.fonts: dict[tuple[int, bool, bool, bool], pg.font.Font] = {}
         self.preview: pg.Surface | None = None
         self.preview_stamp = -1.0
-        self.dim = pg.Surface((WIDTH, HEIGHT), pg.SRCALPHA)
+        self.dim = pg.Surface((WIDTH, HEIGHT), pg.SRCALPHA).convert_alpha()
         self.dim.fill((9, 15, 30, 174))
         self.title_background = self._load_title_background()
         self.gesture_icons = pg.image.load(GESTURE_ICONS).convert_alpha()
+        self.road_tile = self._load_road_tile()
+        self.road_strip = self._tile_vertical(self.road_tile, HEIGHT + self.road_tile.get_height())
+        self.bridge_deck_tile = self._build_bridge_deck_tile()
+        self.bridge_deck_strip = self._tile_vertical(self.bridge_deck_tile, HEIGHT + self.bridge_deck_tile.get_height())
+        self.lake_tile = self._build_lake_tile()
+        self.lake_strip = self._tile_2d(self.lake_tile, 320 + self.lake_tile.get_width(), HEIGHT + self.lake_tile.get_height())
+        self.bridge_shadow = pg.Surface((14, HEIGHT), pg.SRCALPHA).convert_alpha()
+        self.bridge_shadow.fill((28, 48, 46, 86))
+        self.crash_frame_paths = sorted(CRASH_FRAMES_DIR.glob("frame_*.jpg"))
+        self.dorm_scene = self._load_dorm_scene()
         self.courtyard = self._build_courtyard()
 
     @lru_cache(maxsize=384)
-    def _text_image(self, value: str, size: int, color, bold: bool, heading=False) -> pg.Surface:
-        key = (size, bold, heading)
+    def _text_image(self, value: str, size: int, color, bold: bool, heading=False, cjk=False) -> pg.Surface:
+        key = (size, bold, heading, cjk)
         if key not in self.fonts:
-            font_path = self.heading_font if heading else self.font_path
+            font_path = self.cjk_font_path if cjk else (self.heading_font if heading else self.font_path)
             self.fonts[key] = pg.font.Font(font_path, size)
             self.fonts[key].set_bold(bold if not heading else font_path is None)
         return self.fonts[key].render(value, True, color)
 
-    def text(self, value: str, x: int, y: int, size: int = 22, color=PAPER, bold=False, center=False, *, heading=False) -> None:
-        image = self._text_image(value, size, color, bold, heading)
+    def text(self, value: str, x: int, y: int, size: int = 22, color=PAPER, bold=False, center=False, *, heading=False, cjk=False) -> None:
+        image = self._text_image(value, size, color, bold, heading, cjk)
         area = image.get_rect(center=(x, y)) if center else image.get_rect(topleft=(x, y))
         self.surface.blit(image, area)
 
@@ -134,17 +177,65 @@ class Screen:
         return pg.transform.smoothscale(crop, (WIDTH, HEIGHT))
 
     @staticmethod
+    def _tile_vertical(tile: pg.Surface, total_height: int) -> pg.Surface:
+        strip = pg.Surface((tile.get_width(), total_height)).convert()
+        th = tile.get_height()
+        for y in range(0, total_height, th):
+            strip.blit(tile, (0, y))
+        return strip
+
+    @staticmethod
+    def _tile_2d(tile: pg.Surface, total_width: int, total_height: int) -> pg.Surface:
+        strip = pg.Surface((total_width, total_height)).convert()
+        tw, th = tile.get_size()
+        for y in range(0, total_height, th):
+            for x in range(0, total_width, tw):
+                strip.blit(tile, (x, y))
+        return strip
+
+    @staticmethod
+    def _load_road_tile() -> pg.Surface:
+        tile = pg.image.load(ROAD_TILE).convert()
+        road_width = ROAD_RIGHT - ROAD_LEFT
+        if tile.get_width() != road_width:
+            height = round(tile.get_height() * road_width / tile.get_width())
+            tile = pg.transform.smoothscale(tile, (road_width, height))
+        return tile
+
+    @staticmethod
+    def _build_bridge_deck_tile() -> pg.Surface:
+        tile = pg.image.load(BRIDGE_WOOD_TILE).convert()
+        width = ROAD_RIGHT - ROAD_LEFT
+        if tile.get_width() != width:
+            height = round(tile.get_height() * width / tile.get_width())
+            tile = pg.transform.smoothscale(tile, (width, height)).convert()
+        return tile
+
+    @staticmethod
+    def _build_lake_tile() -> pg.Surface:
+        return pg.image.load(BRIDGE_WATER_TILE).convert()
+
+    @staticmethod
+    def _load_dorm_scene() -> pg.Surface:
+        photo = pg.image.load(DORM_CARTOON).convert()
+        crop_height = round(photo.get_width() * HEIGHT / WIDTH)
+        if crop_height <= photo.get_height():
+            top = (photo.get_height() - crop_height) // 2
+            photo = photo.subsurface((0, top, photo.get_width(), crop_height))
+        return pg.transform.smoothscale(photo, (WIDTH, HEIGHT)).convert()
+
+    @staticmethod
     def _build_courtyard() -> pg.Surface:
         photo = pg.image.load(COURTYARD_BACKGROUND).convert()
         base = pg.transform.smoothscale(photo, (WIDTH, HEIGHT))
-        pg.draw.rect(base, BRICK, (ROAD_LEFT - 16, 0, ROAD_RIGHT - ROAD_LEFT + 32, HEIGHT))
+        pg.draw.rect(base, CURB, (ROAD_LEFT - 16, 0, ROAD_RIGHT - ROAD_LEFT + 32, HEIGHT))
         pg.draw.rect(base, STONE, (ROAD_LEFT, 0, ROAD_RIGHT - ROAD_LEFT, HEIGHT))
         for x in (ROAD_LEFT - 16, ROAD_LEFT, ROAD_RIGHT, ROAD_RIGHT + 15):
-            pg.draw.line(base, BRICK_EDGE, (x, 0), (x, HEIGHT))
+            pg.draw.line(base, CURB_EDGE, (x, 0), (x, HEIGHT))
         return base
 
     def corridor(self, game: Game) -> None:
-        self._draw_scrolling_road(game.distance, game.progress)
+        self._draw_scrolling_road(game.distance, game.progress, game.bridge_start_distance, game.elapsed)
         for obstacle in game.obstacles:
             x, y = obstacle.x, int(obstacle.y)
             if obstacle.cat is None:
@@ -154,38 +245,106 @@ class Screen:
                 self.cat_label(obstacle.cat.name, x, y + 18)
         self.runner_art.draw(self.surface, int(game.player_x), PLAYER_Y, game)
 
-    def _draw_scrolling_road(self, distance: float, progress: float) -> None:
+    def _draw_scrolling_road(
+        self,
+        distance: float,
+        progress: float,
+        bridge_start_distance: float | None = None,
+        elapsed: float = 0.0,
+    ) -> None:
         self.surface.blit(self.courtyard, (0, 0))
-        tile_height = 54
-        offset = int(distance) % (tile_height * 2)
-        for row, y in enumerate(range(offset - tile_height * 2, HEIGHT, tile_height)):
-            pg.draw.line(self.surface, MORTAR, (ROAD_LEFT + 1, y), (ROAD_RIGHT - 1, y))
-            start_x = ROAD_LEFT + (72 if row % 2 else 24)
-            for x in range(start_x, ROAD_RIGHT, 96):
-                pg.draw.line(self.surface, MORTAR, (x, y), (x, y + tile_height))
+        tile_h = self.road_tile.get_height()
+        src_y = tile_h - (int(distance) % tile_h)
+        self.surface.blit(self.road_strip, (ROAD_LEFT, 0), (0, src_y, ROAD_RIGHT - ROAD_LEFT, HEIGHT))
+        pg.draw.line(self.surface, CURB_EDGE, (ROAD_LEFT, 0), (ROAD_LEFT, HEIGHT))
+        pg.draw.line(self.surface, CURB_EDGE, (ROAD_RIGHT, 0), (ROAD_RIGHT, HEIGHT))
+        mark_height = 54
+        offset = int(distance) % (mark_height * 2)
+        for y in range(offset - mark_height * 2, HEIGHT, mark_height):
             for x in (ROAD_LEFT - 15, ROAD_RIGHT + 1):
-                pg.draw.line(self.surface, BRICK_EDGE, (x, y), (x + 14, y))
-            if row % 2 == 0:
-                for x in LANE_DIVIDERS:
-                    self.box(LANE_MARK, (x - 2, y + 16, 4, 34), 2)
-                for x in (ROAD_LEFT - 11, ROAD_RIGHT + 6):
-                    self.box(CREAM, (x, y + 12, 5, 30), 2)
-        for x in range(ROAD_LEFT + 2, ROAD_RIGHT - 8, 22):
-            pg.draw.line(self.surface, LANE_MARK, (x, PLAYER_Y), (x + 9, PLAYER_Y), 2)
+                pg.draw.line(self.surface, CURB_EDGE, (x, y), (x + 14, y))
+        if bridge_start_distance is not None:
+            self._draw_bridge_segment(distance, bridge_start_distance, elapsed)
         if progress > 0.91:
             finish_y = int(20 + (progress - 0.91) / 0.09 * (PLAYER_Y - 20))
             for index in range(20):
                 self.box(CREAM if index % 2 else GREEN, (ROAD_LEFT + index * 30, finish_y, 28, 12), 2)
 
+    def _draw_bridge_segment(self, distance: float, bridge_start: float, elapsed: float) -> None:
+        enter_y = round(distance - bridge_start)
+        exit_y = round(enter_y - BRIDGE_LENGTH)
+        if enter_y <= -48 or exit_y >= HEIGHT + 48:
+            return
+        top_y = max(0, exit_y)
+        bot_y = min(HEIGHT, enter_y)
+        span_h = bot_y - top_y
+
+        if span_h > 0:
+            # 1. Flowing desaturated lake water via 2 single pre-tiled blits (zero allocations!).
+            lake_w, lake_h = self.lake_tile.get_size()
+            src_x = lake_w - (int(elapsed * 26.0) % lake_w)
+            src_y = (lake_h - (int(distance * 0.58 + elapsed * 14.0) % lake_h)) + top_y
+            left_w = ROAD_LEFT - 14
+            right_x = ROAD_RIGHT + 14
+            right_w = WIDTH - right_x
+            self.surface.blit(self.lake_strip, (0, top_y), (src_x, src_y, left_w, span_h))
+            self.surface.blit(self.lake_strip, (right_x, top_y), (src_x, src_y, right_w, span_h))
+
+            # Pre-allocated soft water shadow hugging both sides of the bridge.
+            self.surface.blit(self.bridge_shadow, (ROAD_LEFT - 28, top_y), (0, 0, 14, span_h))
+            self.surface.blit(self.bridge_shadow, (ROAD_RIGHT + 14, top_y), (0, 0, 14, span_h))
+
+            # 2. Dark weathered wooden plank bridge deck via 1 single pre-tiled blit.
+            deck_h = self.bridge_deck_tile.get_height()
+            deck_src_y = (deck_h - (int(distance) % deck_h)) + top_y
+            self.surface.blit(self.bridge_deck_strip, (ROAD_LEFT, top_y), (0, deck_src_y, ROAD_RIGHT - ROAD_LEFT, span_h))
+
+            # 3. Sleek painted terracotta-red metal railings matching the reference.
+            prev_clip = self.surface.get_clip()
+            self.surface.set_clip(pg.Rect(0, top_y, WIDTH, span_h))
+            rail_step = 76
+            rail_off = int(distance) % rail_step
+            for rx in (ROAD_LEFT - 14, ROAD_RIGHT):
+                pg.draw.rect(self.surface, (150, 46, 42), (rx, top_y, 14, span_h))
+                pg.draw.rect(self.surface, (198, 72, 62), (rx + 2, top_y, 10, span_h))
+                pg.draw.line(self.surface, (230, 120, 104), (rx + 4, top_y), (rx + 4, bot_y), 2)
+                pg.draw.line(self.surface, (92, 28, 26), (rx, top_y), (rx, bot_y), 1)
+                pg.draw.line(self.surface, (92, 28, 26), (rx + 13, top_y), (rx + 13, bot_y), 1)
+                for ry in range(rail_off - rail_step, HEIGHT, rail_step):
+                    if top_y <= ry <= bot_y:
+                        pg.draw.rect(self.surface, (166, 48, 44), (rx - 2, ry - 6, 18, 12))
+                        pg.draw.rect(self.surface, (96, 28, 26), (rx - 2, ry - 6, 18, 12), 1)
+                        pg.draw.line(self.surface, (232, 132, 114), (rx, ry - 4), (rx + 14, ry - 4), 1)
+            self.surface.set_clip(prev_clip)
+
+        # 4. Seamless bridge abutments & green lakeside banks at both entry and exit.
+        for edge_y, is_entry in ((enter_y, True), (exit_y, False)):
+            if -42 <= edge_y <= HEIGHT + 42:
+                # Stone bridge abutment connecting red brick walkway <-> wood deck.
+                pg.draw.rect(self.surface, (214, 208, 196), (ROAD_LEFT - 20, edge_y - 9, ROAD_RIGHT - ROAD_LEFT + 40, 18))
+                pg.draw.line(self.surface, (132, 124, 112), (ROAD_LEFT - 20, edge_y - 9), (ROAD_RIGHT + 20, edge_y - 9), 2)
+                pg.draw.line(self.surface, (132, 124, 112), (ROAD_LEFT - 20, edge_y + 9), (ROAD_RIGHT + 20, edge_y + 9), 2)
+                # Red railing end-posts anchoring onto the abutment.
+                for px in (ROAD_LEFT - 22, ROAD_RIGHT - 2):
+                    self.box((178, 44, 42), (px, edge_y - 12, 24, 24), 5, (104, 24, 24))
+                # Green lakeside grassy bank + stone coping along left & right shores.
+                bank_y = edge_y + 4 if is_entry else edge_y - 26
+                for bx, bw in ((0, ROAD_LEFT - 22), (ROAD_RIGHT + 22, WIDTH - (ROAD_RIGHT + 22))):
+                    pg.draw.rect(self.surface, (74, 134, 54), (bx, bank_y, bw, 22))
+                    for tx in range(bx + 14, bx + bw - 8, 28):
+                        pg.draw.circle(self.surface, (98, 162, 66), (tx, bank_y + 11), 11)
+                    coping_y = edge_y - 2 if is_entry else edge_y - 5
+                    pg.draw.rect(self.surface, (198, 192, 178), (bx, coping_y, bw, 7))
+
     @staticmethod
     def _load_buildings() -> dict[str, pg.Surface]:
-        sheet = pg.image.load(CAMPUS_SHEET)
+        sheet = pg.image.load(CAMPUS_SHEET).convert_alpha()
         sprites = {}
         for key, crop in ((CURVED_ROOF_BUILDINGS[0], CURVED_ROOF_CROP), ("A3", LIBRARY_CROP)):
             building = sheet.subsurface(crop)
             width = 2 * OBSTACLE_STYLES[key].half_width
             height = round(width * building.get_height() / building.get_width())
-            sprites[key] = pg.transform.smoothscale(building, (width, height))
+            sprites[key] = pg.transform.smoothscale(building, (width, height)).convert_alpha()
         curved_roof = sprites[CURVED_ROOF_BUILDINGS[0]]
         sprites.update(dict.fromkeys(CURVED_ROOF_BUILDINGS, curved_roof))
         return sprites
@@ -282,8 +441,9 @@ class Screen:
 
         if self.preview is None or frame.timestamp != self.preview_stamp:
             rgb = frame.preview_rgb
-            image = pg.image.frombuffer(rgb.tobytes(), (rgb.shape[1], rgb.shape[0]), "RGB")
-            self.preview = pg.transform.smoothscale(image, rect.size)
+            size = (rgb.shape[1], rgb.shape[0])
+            image = pg.image.frombuffer(rgb, size, "RGB").convert()
+            self.preview = image if size == rect.size else pg.transform.scale(image, rect.size)
             self.preview_stamp = frame.timestamp
         self.surface.blit(self.preview, rect)
 
@@ -342,15 +502,16 @@ class Screen:
         self.text(f"Run time limit: {duration:g} sec", 970, 506, 19, NAVY, True, True)
         self.text("Cats cost three seconds.", 970, 532, 15, QUIET_INK, center=True)
 
-    def hud(self, game: Game, frame: "Frame | None", gesture: str) -> None:
-        self.campus_card((25, 85, 179, 278))
-        remaining = max(0, int(game.duration - game.elapsed + 0.99))
-        self.text("Time to roll call", 41, 107, 18, NAVY, heading=True)
-        self.text(f"{remaining:02d} sec", 40, 135, 39, TERRACOTTA, heading=True)
-        self.text("Exit progress", 42, 213, 18, NAVY, heading=True)
-        self.progress_bar(pg.Rect(42, 250, 145, 8), game.progress, BAR_TRACK, GREEN)
-        self.text(f"{round(game.progress * 100):02d}%", 42, 271, 26, NAVY, heading=True)
-        self.text(f"Pace   {game.speed / START_SPEED:.1f}x", 42, 321, 18, NAVY, heading=True)
+    def hud(self, game: Game, frame: "Frame | None", gesture: str, *, show_left: bool = True) -> None:
+        if show_left:
+            self.campus_card((25, 85, 179, 278))
+            remaining = max(0, int(game.duration - game.elapsed + 0.99))
+            self.text("Time to roll call", 41, 107, 18, NAVY, heading=True)
+            self.text(f"{remaining:02d} sec", 40, 135, 39, TERRACOTTA, heading=True)
+            self.text("Exit progress", 42, 213, 18, NAVY, heading=True)
+            self.progress_bar(pg.Rect(42, 250, 145, 8), game.progress, BAR_TRACK, GREEN)
+            self.text(f"{round(game.progress * 100):02d}%", 42, 271, 26, NAVY, heading=True)
+            self.text(f"Pace   {game.speed / START_SPEED:.1f}x", 42, 321, 18, NAVY, heading=True)
 
         self.camera_card(frame, gesture)
         self.campus_card((843, 395, 254, 163))
@@ -367,29 +528,236 @@ class Screen:
             self.text(footer, 560, 435, 16, MUTED, center=True)
 
     def ending(self, game: Game, output_size: tuple[int, int]) -> pg.Surface:
-        self.corridor(game)
+        if game.escaped:
+            self.surface.blit(self.dorm_scene, (0, 0))
+        else:
+            self.corridor(game)
         self.surface.blit(self.dim, (0, 0))
-        if game.scene is Scene.ROLL_CALL:
-            self.text(ROLL_CALL_CAPTION, WIDTH // 2, 634, 24, AMBER, True, True)
-        if game.ending_ready:
-            self._ending_controls(game)
 
-        # Resize the background first, then composite the cards at display resolution.
+        # Smoothly shift the attendance card left once ABSENT settles so the
+        # warm campus-style warning card slides in beside it cleanly.
+        card_center_x = WIDTH // 2
+        if game.scene is Scene.ROLL_CALL:
+            pill = pg.Rect(WIDTH // 2 - 220, 636, 440, 46)
+            self.box(CREAM, pill, 14, NAVY)
+            self.text(ROLL_CALL_CAPTION, pill.centerx, pill.centery, 22, TERRACOTTA, True, True)
+        if game.ending_ready:
+            base_duration = ATTENDANCE_FADE_DURATION if game.escaped else ATTENDANCE_RISE_DURATION
+            anim_t = max(0.0, game.scene_time - base_duration)
+            slide = min(1.0, anim_t / 0.55)
+            ease = 1.0 - (1.0 - slide) ** 3
+            card_center_x = round(WIDTH // 2 - 242 * ease)
+            self._draw_ending_story_card(game, ease, anim_t)
+
+        # Resize the background first, then composite the attendance card cleanly.
         output = self.surface
         if output_size != output.get_size():
-            output = pg.transform.smoothscale(output, output_size)
-        self.attendance_art.draw(output, game)
+            output = pg.transform.scale(output, output_size)
+        scaled_cx = round(card_center_x * output.get_width() / WIDTH)
+        self.attendance_art.draw(output, game, center_x=scaled_cx)
         return output
 
-    def _ending_controls(self, game: Game) -> None:
+    def _draw_ending_story_card(self, game: Game, ease: float, anim_t: float) -> None:
+        slide_x = round(140 * (1.0 - ease))
+        card = pg.Rect(542 + slide_x, 96, 524, 526)
+        self.campus_card(card, 22)
+
+        # Top terracotta header pill matching the intro/title aesthetic.
+        header = pg.Rect(card.centerx - 178, card.top + 24, 356, 38)
+        self.box(TERRACOTTA, header, 12, CREAM)
+        self.text("8 AM ATTENDANCE WARNING", header.centerx, header.centery, 17, CREAM, True, True)
+
+        # Cute Nai Wa reaction pose inside the card (sheepish front view with gentle bob).
+        nawa_x = card.centerx - 118
+        nawa_y = card.top + 174
+        bob = 3.0 * abs(sin(anim_t * pi * 2.2))
+        self.runner_art.draw_pose(self.surface, nawa_x, nawa_y, progress=0.5, height=bob)
+        bubble_text = "Caught in roll call..." if game.escaped else "Missed the 8 AM class..."
+        self._draw_speech_bubble(bubble_text, card.centerx + 46, card.top + 126)
+
+        # Warm terracotta underline divider (same motif as the title screen).
+        div_y = card.top + 206
+        pg.draw.line(self.surface, TERRACOTTA, (card.left + 44, div_y), (card.right - 44, div_y), 3)
+
+        # English & Chinese warning lines in harmonious campus typography.
+        self.text("Skip class now,", card.centerx, card.top + 252, 34, NAVY, center=True, heading=True)
+        self.text("fall behind somehow.", card.centerx, card.top + 296, 34, NAVY, center=True, heading=True)
+        self.text("今日旷课，日后落伍", card.centerx, card.top + 354, 28, TERRACOTTA, center=True, cjk=True)
+
+        # Run summary + restart prompt pill.
         if game.escaped:
-            summary = "Escaped at 100%   |   Attendance: absent"
+            summary = "Reached Ling Yun 8 (100%)  |  Status: Absent"
         elif game.timed_out:
-            summary = f"Time ran out at {game.progress:.0%}   |   Exit not reached"
+            summary = f"Time ran out at {game.progress:.0%}  |  Status: Absent"
         else:
-            summary = f"{game.hit_name.title()} collision at {game.progress:.0%}   |   Attendance: absent"
-        self.text(summary, WIDTH // 2, 634, 18, PAPER, center=True)
-        self.text("Show an open palm to try again", WIDTH // 2, 674, 20, AMBER, True, True)
+            summary = f"{game.hit_name.title()} hit at {game.progress:.0%}  |  Status: Absent"
+        self.text(summary, card.centerx, card.top + 414, 16, QUIET_INK, center=True)
+
+        restart = pg.Rect(card.centerx - 176, card.bottom - 66, 352, 42)
+        self.box(GREEN, restart, 12, NAVY)
+        self.text("Show an open palm to try again", restart.centerx, restart.centery, 18, CREAM, True, True)
+
+    def _draw_classroom_gate(self, scroll_y: float, signed_in: bool, t: float) -> None:
+        base_y = round(318 + scroll_y)
+        if base_y - 180 > HEIGHT:
+            return
+        center_x = (ROAD_LEFT + ROAD_RIGHT) // 2
+        # Warm shadow beneath the classroom entrance facade.
+        pg.draw.ellipse(self.surface, WARM_SHADOW, (center_x - 245, base_y - 12, 490, 26))
+        # Cream & terracotta XMUM-style classroom wall header.
+        wall = pg.Rect(center_x - 235, base_y - 148, 470, 148)
+        self.box(CREAM, wall, 12, NAVY)
+        self.box(TERRACOTTA, (wall.left - 8, wall.top - 12, wall.width + 16, 26), 8, NAVY)
+        # Classroom plaque.
+        plaque = pg.Rect(center_x - 126, wall.top + 22, 252, 34)
+        self.box(NAVY, plaque, 8, AMBER)
+        self.text("A1-203  |  8:00 AM CLASS", plaque.centerx, plaque.centery, 16, CREAM, True, True)
+        # Double wooden classroom doors.
+        door_frame = pg.Rect(center_x - 84, wall.top + 64, 168, 84)
+        self.box((122, 80, 52), door_frame, 6, INK)
+        for side in (-1, 1):
+            leaf_x = center_x - 78 if side < 0 else center_x + 3
+            leaf = pg.Rect(leaf_x, door_frame.top + 5, 75, 79)
+            self.box((166, 114, 74), leaf, 4, (96, 61, 39))
+            self.box((198, 224, 236), (leaf.left + 14, leaf.top + 10, 47, 32), 4, (96, 61, 39))
+            handle_x = leaf.right - 9 if side < 0 else leaf.left + 9
+            pg.draw.circle(self.surface, AMBER, (handle_x, leaf.top + 52), 4)
+
+    def _draw_speech_bubble(self, text: str, x: int, y: int) -> None:
+        label = self._text_image(text, 16, NAVY, True)
+        bubble = label.get_rect(center=(x, y)).inflate(26, 16)
+        pg.draw.rect(self.surface, WARM_SHADOW, bubble.move(2, 3), border_radius=12)
+        self.box(CREAM, bubble, 12, NAVY)
+        tail = ((x - 8, bubble.bottom - 1), (x + 8, bubble.bottom - 1), (x, bubble.bottom + 11))
+        pg.draw.polygon(self.surface, CREAM, tail)
+        pg.draw.lines(self.surface, NAVY, False, (tail[0], tail[2], tail[1]), 2)
+        self.surface.blit(label, label.get_rect(center=bubble.center))
+
+    def intro(self, game: Game) -> None:
+        t = game.scene_time
+        center_x = (ROAD_LEFT + ROAD_RIGHT) // 2
+        signed_in = t >= INTRO_CHECKIN_END
+        self._draw_scrolling_road(game.distance, 0.0)
+        self._draw_classroom_gate(game.distance, signed_in, t)
+
+        # Compute Nai Wa's Subway Surfers-style opening pose & trajectory.
+        start_x, start_y = center_x, 422
+        if t < INTRO_CHECKIN_END:
+            # Beat 1: Checking in outside the classroom.
+            bob = 3.0 * abs(sin(t * pi * 3.5))
+            self.runner_art.draw_pose(self.surface, start_x, start_y, progress=0.06, height=bob)
+            self._draw_speech_bubble("Quick, sign in...", start_x, start_y - 106)
+        elif t < INTRO_SIGNIN_END:
+            # Beat 2: Signed in! Hop & turn toward the camera with a grin.
+            phase = (t - INTRO_CHECKIN_END) / (INTRO_SIGNIN_END - INTRO_CHECKIN_END)
+            turn = 0.06 + 0.44 * min(1.0, phase * 1.9)
+            hop = 22.0 * max(0.0, sin(min(1.0, phase * 2.2) * pi))
+            self.runner_art.draw_pose(self.surface, start_x, start_y, progress=turn, height=hop)
+            self._draw_speech_bubble("Signed in! Time to escape!", start_x, start_y - 108 - round(hop))
+        else:
+            # Beat 3: Spin back around and bolt onto the XMUM track!
+            phase = min(1.0, (t - INTRO_SIGNIN_END) / (INTRO_DURATION - INTRO_SIGNIN_END))
+            ease = phase * phase * (3.0 - 2.0 * phase)
+            x = round(start_x + (center_x - start_x) * ease)
+            y = round(start_y + (PLAYER_Y - start_y) * ease)
+            turn = 0.50 + 0.50 * min(1.0, phase * 1.8)
+            hop = 26.0 * sin(min(1.0, phase * 1.5) * pi) if phase < 0.67 else 3.0 * abs(sin(game.distance / 32))
+            self.runner_art.draw_pose(self.surface, x, y, progress=turn % 1.0, height=hop)
+            # Speed lines along the road edges as the sprint kicks in.
+            for index in range(6):
+                ly = int((game.distance * 1.8 + index * 125) % (HEIGHT + 80)) - 40
+                lx = ROAD_LEFT + 18 + (index % 2) * (ROAD_RIGHT - ROAD_LEFT - 36)
+                pg.draw.line(self.surface, LANE_MARK, (lx, ly), (lx, ly + 42), 2)
+
+    def _draw_intro_signin_card(self, game: Game) -> None:
+        t = game.scene_time
+        if t < INTRO_CHECKIN_END:
+            return
+        if t < INTRO_SIGNIN_END:
+            pop = min(1.0, (t - INTRO_CHECKIN_END) / 0.30)
+            ease = 1.0 - (1.0 - pop) ** 3
+            slide_x = round(-260 * (1.0 - ease))
+            alpha = round(255 * pop)
+        else:
+            exit_t = min(1.0, (t - INTRO_SIGNIN_END) / 0.35)
+            slide_x = round(-280 * exit_t)
+            alpha = round(255 * (1.0 - exit_t))
+        if alpha <= 8:
+            return
+        card_img = self.intro_signin_card.copy()
+        card_img.set_alpha(alpha)
+        card_rect = card_img.get_rect(midleft=(26 + slide_x, 386))
+        frame_rect = card_rect.inflate(14, 14)
+        if t < INTRO_SIGNIN_END:
+            pg.draw.rect(self.surface, WARM_SHADOW, frame_rect.move(4, 5), border_radius=16)
+            self.box(CREAM, frame_rect, 16, GREEN)
+        self.surface.blit(card_img, card_rect)
+        if t < INTRO_SIGNIN_END:
+            badge = pg.Rect(0, 0, 200, 40)
+            badge.midbottom = (card_rect.centerx, frame_rect.top + 12)
+            self.box(GREEN, badge, 12, CREAM)
+            cx, cy = badge.left + 26, badge.centery
+            pg.draw.lines(self.surface, CREAM, False, [(cx - 6, cy), (cx - 1, cy + 6), (cx + 8, cy - 6)], 3)
+            self.text("SIGNED IN!", badge.centerx + 12, badge.centery, 20, CREAM, True, True)
+
+    def dorm_arrival(self, game: Game) -> None:
+        t = game.scene_time
+        phase = min(1.0, t / DORM_ARRIVAL_DURATION)
+        # Full-screen illustrated Ling Yun 8 dorm entrance.
+        self.surface.blit(self.dorm_scene, (0, 0))
+
+        # Nai Wa runs from the bottom courtyard up the steps and straight into
+        # the open golden-lit glass doors of Ling Yun 8!
+        run_t = min(1.0, phase / 0.88)
+        ease = run_t * (2.0 - run_t)
+        x = round(WIDTH // 2 - 4)
+        y = round(712 - 118 * ease)
+        scale = 1.48 - 0.82 * ease
+        stride = 8.0 * abs(sin(run_t * pi * 6.5)) * scale
+        alpha = round(255 * (1.0 - max(0.0, (phase - 0.72) / 0.28)))
+
+        if alpha > 6:
+            shadow_w = max(8, round(54 * scale))
+            shadow_h = max(4, round(13 * scale))
+            shadow = pg.Surface((shadow_w, shadow_h), pg.SRCALPHA)
+            pg.draw.ellipse(shadow, (24, 38, 54, round(170 * alpha / 255)), (0, 0, shadow_w, shadow_h))
+            self.surface.blit(shadow, shadow.get_rect(center=(x, y)))
+
+            base = self.runner_art.run_frame(run_t * 420.0)
+            sprite = pg.transform.smoothscale(
+                base, (max(1, round(base.get_width() * scale)), max(1, round(base.get_height() * scale))),
+            )
+            sprite.set_alpha(alpha)
+            self.surface.blit(sprite, sprite.get_rect(midbottom=(x, y - round(stride))))
+
+            if phase < 0.72:
+                self._draw_speech_bubble("Back at Ling Yun 8!", x, y - round(base.get_height() * scale) - 24)
+
+    @lru_cache(maxsize=6)
+    def _load_crash_frame(self, index: int, size: tuple[int, int]) -> pg.Surface:
+        image = pg.image.load(self.crash_frame_paths[index]).convert()
+        return image if image.get_size() == size else pg.transform.smoothscale(image, size).convert()
+
+    def crash(self, game: Game) -> None:
+        """Play the pre-baked cartoonized crash video once for its full duration."""
+        self.corridor(game)
+        self.surface.blit(self.dim, (0, 0))
+
+        center_x = WIDTH // 2
+        if self.crash_frame_paths:
+            total = len(self.crash_frame_paths)
+            idx = min(total - 1, max(0, int(game.scene_time * CRASH_FPS)))
+            video_size = (368, 570)
+            video_rect = pg.Rect(0, 0, *video_size)
+            video_rect.center = (center_x, HEIGHT // 2 - 4)
+            frame_card = video_rect.inflate(24, 34)
+            frame_card.centery += 4
+            self.campus_card(frame_card, 20)
+            clip = self._load_crash_frame(idx, video_size)
+            self.surface.blit(clip, video_rect)
+            pg.draw.rect(self.surface, NAVY, video_rect, width=2, border_radius=8)
+            bar = pg.Rect(video_rect.left, video_rect.bottom + 8, video_rect.width, 6)
+            self.progress_bar(bar, min(1.0, game.scene_time / CRASH_DURATION), BAR_TRACK, TERRACOTTA)
 
     def render(
         self,
@@ -404,6 +772,17 @@ class Screen:
             return self.surface
         if game.scene in (Scene.SUCCESS, Scene.ROLL_CALL, Scene.ABSENT):
             return self.ending(game, output_size)
+        if game.scene is Scene.INTRO:
+            self.intro(game)
+            self.hud(game, frame, gesture, show_left=game.scene_time < INTRO_CHECKIN_END)
+            self._draw_intro_signin_card(game)
+            return self.surface
+        if game.scene is Scene.DORM_ARRIVAL:
+            self.dorm_arrival(game)
+            return self.surface
+        if game.scene is Scene.CRASH:
+            self.crash(game)
+            return self.surface
 
         self.corridor(game)
         if game.scene is Scene.PETTING or (game.scene is Scene.PAUSED and game.resume_scene is Scene.PETTING):
