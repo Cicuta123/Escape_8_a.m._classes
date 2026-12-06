@@ -1,0 +1,37 @@
+Jump: jump.wav
+Title: Video game spin jump
+Source: https://mixkit.co/free-sound-effects/jump/
+Original: https://assets.mixkit.co/active_storage/sfx/2648/2648.wav
+
+Slide: slide.wav
+Title: Fast small sweep transition
+Source: https://mixkit.co/free-sound-effects/swoosh/
+Original: https://assets.mixkit.co/active_storage/sfx/166/166.wav
+
+Provider: Mixkit
+License: Mixkit Sound Effects Free License
+License page: https://mixkit.co/license/#sfxFree
+Downloaded: 2026-12-05
+Files renamed only; original audio preserved.
+
+start.wav, pet.wav, win.wav, stamp.wav: exported from the existing game-generated tones.
+roll-call.wav: existing project voice recording.
+ending-voice.wav: earlier extraction of the user-provided video; the same recording is now used as warning-voice.wav.
+crash-bgm.wav: from the upstream repository (moved here from assets/ on 2026-12-06).
+
+hit.wav: user-provided barrelBreak.wav, copied without audio changes on 2026-12-06. Original author/license not supplied.
+
+cat_0.wav, cat_1.wav: user-provided recordings, converted to mono 22050 Hz PCM WAV on 2026-12-06; alternating during petting with a 0.2-second gap. Original author/license not supplied.
+
+brook.wav: user-requested babblingBrook.wav from Downloads/Ambient.
+duck.wav: user-provided Duck.wav. Both converted to 22050 Hz mono PCM; original author/license not supplied.
+
+warning-voice.wav: audio extracted from user-provided 68527593d5d462c030bd4e1475f63815_raw.mp4 on 2026-12-06, mono 22050 Hz PCM; replaces the original warning narration.
+
+2026-12-06 update: warning-voice.wav replaced by user-provided 1206.MP3, converted to 22050 Hz mono PCM. Supersedes the previous MP4 recording.
+
+run-bgm.ogg: user-provided 1206(1).MP3, converted to Ogg Vorbis on 2026-12-06. Loops during RUN/PETTING; playback gain 25%, reduced to 15% during petting; pauses with gameplay and stops on crash or arrival.
+
+dorm-step.wav: user-provided sandyStep.wav, converted to 22050 Hz mono PCM. Triggered at foot-plant animation frames during dorm arrival; volume decreases with distance.
+
+roll-call.wav: replaced on 2026-12-06 with user-provided 1206(3)(1).MP3, converted to mono 22050 Hz PCM. Duration 1.28 seconds; supersedes original project recording.

@@ -11,9 +11,25 @@ from .paths import ASSETS_DIR
 class Sounds:
     def __init__(self) -> None:
         self.effects: dict[str, pg.mixer.Sound] = {}
+        self.cat_channel = None
+        self.cat_wait = 0.0
+        self.cat_index = 0
+        self.brook_channel = None
+        self.duck_channel = None
+        self.duck_wait = 0.6
+        self.duck_count = 0
+        self.music_started = False
+        self.music_paused = False
+        self.dorm_step_index = -1
         try:
             if not pg.mixer.get_init():
                 pg.mixer.init(frequency=22050, size=-16, channels=1)
+            pg.mixer.set_num_channels(max(16, pg.mixer.get_num_channels()))
+            pg.mixer.set_reserved(7)
+            self.special_channels = {
+                name: pg.mixer.Channel(index)
+                for index, name in enumerate(("cat", "brook", "duck", "crash_bgm", "warning", "call", "dorm_step"))
+            }
             effects = {
                 "start": [(392, 0.09), (523, 0.15)],
                 "signin": [(523, 0.08), (659, 0.08), (784, 0.15)],
@@ -29,15 +45,32 @@ class Sounds:
             }
             for name, notes in effects.items():
                 self.effects[name] = self._make(notes)
-            for name, filename in (
-                ("call", "roll-call.wav"),
-                ("warning", "warning-voice.wav"),
-                ("crash_bgm", "crash-bgm.wav"),
-            ):
-                clip = ASSETS_DIR / filename
-                if clip.is_file():
+            # Audio sources and license: assets/audio/AUDIO-SOURCES.txt.
+            # All audio clips live in assets/audio/.
+            for name, candidates in {
+                "jump": ("audio/jump.wav",),
+                "slide": ("audio/slide.wav",),
+                "call": ("audio/roll-call.wav",),
+                "start": ("audio/start.wav",),
+                "hit": ("audio/hit.wav",),
+                "pet": ("audio/pet.wav",),
+                "win": ("audio/win.wav",),
+                "stamp": ("audio/stamp.wav",),
+                "warning": ("audio/warning-voice.wav",),
+                "crash_bgm": ("audio/crash-bgm.wav",),
+                "cat_0": ("audio/cat_0.wav",),
+                "cat_1": ("audio/cat_1.wav",),
+                "brook": ("audio/brook.wav",),
+                "duck": ("audio/duck.wav",),
+                "dorm_step": ("audio/dorm-step.wav",),
+            }.items():
+                for filename in candidates:
+                    audio_path = ASSETS_DIR / filename
+                    if not audio_path.is_file():
+                        continue
                     try:
-                        self.effects[name] = pg.mixer.Sound(str(clip))
+                        self.effects[name] = pg.mixer.Sound(str(audio_path))
+                        break
                     except pg.error:
                         pass
         except pg.error:
@@ -58,6 +91,117 @@ class Sounds:
         return pg.mixer.Sound(buffer=samples.tobytes())
 
     def play(self, name: str) -> None:
+        if name == "pet" and "cat_0" in self.effects and "cat_1" in self.effects:
+            return  # The animation update schedules alternating meows.
         effect = self.effects.get(name)
         if effect is not None:
-            effect.play()
+            if name in ("jump", "slide"):
+                effect.set_volume(0.45 if name == "jump" else 0.65)
+            channel = self.special_channels.get(name)
+            if channel is not None:
+                channel.play(effect)
+            else:
+                effect.play()
+
+    def update_scene(self, scene: str) -> None:
+        # Cutscene audio must never carry into running or a new attempt.
+        for name, allowed_scene in (("crash_bgm", "CRASH"), ("warning", "ABSENT"), ("call", "ROLL_CALL")):
+            channel = getattr(self, "special_channels", {}).get(name)
+            if channel is not None and scene != allowed_scene:
+                channel.stop()
+
+    def update_music(self, scene: str, tracking_hold: bool = False) -> None:
+        if not pg.mixer.get_init():
+            return
+        running = scene in ("RUN", "PETTING", "DORM_ARRIVAL")
+        paused = scene == "PAUSED" or (scene in ("RUN", "PETTING") and tracking_hold)
+        if paused:
+            if self.music_started and not self.music_paused:
+                pg.mixer.music.pause()
+                self.music_paused = True
+            return
+        if not running:
+            if self.music_started:
+                pg.mixer.music.stop()
+            self.music_started = self.music_paused = False
+            return
+        if not self.music_started:
+            path = ASSETS_DIR / "audio" / "run-bgm.ogg"
+            if not path.is_file():
+                return
+            try:
+                pg.mixer.music.load(str(path))
+                pg.mixer.music.set_volume(0.25)
+                pg.mixer.music.play(-1, fade_ms=600)
+            except pg.error:
+                return
+            self.music_started = True
+        elif self.music_paused:
+            pg.mixer.music.unpause()
+        self.music_paused = False
+        pg.mixer.music.set_volume(0.15 if scene == "PETTING" else 0.25)
+
+    def update_dorm_steps(self, scene: str, scene_time: float) -> None:
+        from .game import DORM_ARRIVAL_DURATION
+
+        channel = getattr(self, "special_channels", {}).get("dorm_step")
+        if scene != "DORM_ARRIVAL":
+            self.dorm_step_index = -1
+            if channel is not None:
+                channel.stop()
+            return
+        # Same frame clock as Screen.dorm_arrival / RunnerArt.run_frame.
+        # Frames 2 and 6 in each eight-frame cycle plant opposite feet.
+        run_t = min(1.0, scene_time / DORM_ARRIVAL_DURATION / 0.88)
+        frame = int(run_t * 420.0 / 36.0)
+        step_index = (frame - 2) // 4
+        if step_index > self.dorm_step_index:
+            self.dorm_step_index = step_index
+            effect = self.effects.get("dorm_step")
+            if effect is not None and channel is not None:
+                channel.set_volume(0.6 - 0.25 * run_t)
+                channel.play(effect)
+
+    def update_petting(self, dt: float, active: bool) -> None:
+        if not active:
+            if self.cat_channel is not None:
+                self.cat_channel.stop()
+                self.cat_channel = None
+            self.cat_wait = 0.0
+            return
+        if not all(name in self.effects for name in ("cat_0", "cat_1")):
+            return
+        self.cat_wait -= dt
+        if self.cat_wait > 0 or (self.cat_channel and self.cat_channel.get_busy()):
+            return
+        effect = self.effects[f"cat_{self.cat_index}"]
+        self.cat_channel = self.special_channels["cat"]
+        self.cat_channel.play(effect)
+        self.cat_index = 1 - self.cat_index
+        self.cat_wait = effect.get_length() + 0.2
+
+    def update_bridge(self, dt: float, active: bool) -> None:
+        if not active:
+            for channel in (self.brook_channel, self.duck_channel):
+                if channel is not None:
+                    channel.stop()
+            self.brook_channel = self.duck_channel = None
+            self.duck_wait = 0.6
+            self.duck_count = 0
+            return
+        brook = self.effects.get("brook")
+        if brook and self.brook_channel is None:
+            self.brook_channel = self.special_channels["brook"]
+            self.brook_channel.play(brook, loops=-1, fade_ms=350)
+            if self.brook_channel:
+                self.brook_channel.set_volume(0.3)
+        self.duck_wait -= dt
+        duck = self.effects.get("duck")
+        if duck and self.duck_wait <= 0:
+            self.duck_channel = self.special_channels["duck"]
+            self.duck_channel.play(duck)
+            if self.duck_channel:
+                self.duck_channel.set_volume(0.65)
+            self.duck_count += 1
+            # Pairs of quacks, with a longer quiet gap between pairs.
+            self.duck_wait = 0.4 if self.duck_count % 2 else 1.7

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import pygame as pg
 
-from escape8am.game import HEIGHT, WIDTH, Action, Game, Scene
+from escape8am.game import HEIGHT, WIDTH, BRIDGE_LENGTH, PLAYER_Y, Action, Game, Scene
 from escape8am.gestures import START_HOLD_SECONDS, GestureInput
 from escape8am.presentation import GESTURE_NAMES, Screen
 from escape8am.sound import Sounds
@@ -110,6 +110,18 @@ class App:
                         self.running = False
                 target, gesture = self.read_camera(monotonic())
                 self.game.update(dt, target)
+                self.audio.update_scene(self.game.scene.name)
+                self.audio.update_music(self.game.scene.name, self.game.tracking_hold)
+                self.audio.update_dorm_steps(self.game.scene.name, self.game.scene_time)
+                self.audio.update_petting(dt, self.game.scene is Scene.PETTING)
+                bridge_start = self.game.bridge_start_distance
+                on_bridge = (
+                    bridge_start is not None
+                    and PLAYER_Y <= self.game.distance - bridge_start <= PLAYER_Y + BRIDGE_LENGTH
+                    and self.game.scene in (Scene.RUN, Scene.PETTING)
+                    and not self.game.tracking_hold
+                )
+                self.audio.update_bridge(dt, on_bridge)
                 view = self.viewport()
                 surface = self.screen.render(
                     self.game, self.frame, gesture, self.start_progress, output_size=view.size,
