@@ -3,6 +3,7 @@ numpy==1.26.4
 opencv-contrib-python==4.11.0.86
 mediapipe==0.10.21
 pygame==2.6.1
+tensorflow==2.16.2
 
 # MediaPipe's transitive JAX dependencies need versions with Intel Mac wheels.
 jax==0.4.30; sys_platform == "darwin"

@@ -160,21 +160,27 @@ def draw_arm(
 
 class CatArt:
     def __init__(self):
-        self.idle: dict[str, dict[str, pg.Surface]] = {}
+        self.idle: dict[str, dict[str, dict[int, pg.Surface]]] = {}
         self.moving: dict[str, MovingCat] = {}
         for cat in CAMPUS_CATS:
             views = load_views(CAT_ASSETS / f"{cat.key}.png")
-            self.idle[cat.key] = {
-                facing: bounded_scale(sprite, 76, 50) for facing, sprite in views.items()
-            }
+            self.idle[cat.key] = {}
+            for facing, sprite in views.items():
+                base = bounded_scale(sprite, 76, 50)
+                self.idle[cat.key][facing] = {
+                    lift: (
+                        base if lift == 0
+                        else pg.transform.smoothscale(base, (base.get_width(), base.get_height() + lift))
+                    ).convert_alpha()
+                    for lift in (-1, 0, 1)
+                }
             self.moving[cat.key] = MovingCat(views["left"])
         pose = pg.image.load(CAT_ASSETS / "nawa-crouch.png")
-        self.crouch = bounded_scale(trim_alpha(pose), 125, 141)
+        self.crouch = bounded_scale(trim_alpha(pose), 125, 141).convert_alpha()
 
     def draw_obstacle(self, surface: pg.Surface, key: str, facing: str, x: int, y: int, seconds: float) -> None:
-        sprite = self.idle[key][facing]
-        lift = round(1.3 * sin(seconds * tau / 1.22 + x / 64))
-        sprite = pg.transform.smoothscale(sprite, (sprite.get_width(), sprite.get_height() + lift))
+        lift = max(-1, min(1, round(1.3 * sin(seconds * tau / 1.22 + x / 64))))
+        sprite = self.idle[key][facing][lift]
         ground = pg.Rect(0, 0, sprite.get_width(), 13)
         ground.center = x, y
         pg.draw.ellipse(surface, SHADOW, ground)

@@ -2,4 +2,6 @@
 .venv-macos/
 .cache/
 __pycache__/
+*.pyc
+.DS_Store
 models/*.download

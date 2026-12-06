@@ -22,7 +22,15 @@ START_SPEED = 310.0
 FINISH_SPEED = 840.0
 JUMP_DURATION = 0.76
 SLIDE_DURATION = 0.88
+BRIDGE_START_PROGRESS = 0.285
+BRIDGE_LENGTH = 2250.0
 PET_DURATION = 3.0
+INTRO_CHECKIN_END = 3.2
+INTRO_SIGNIN_END = 5.9
+INTRO_DURATION = 7.3
+DORM_ARRIVAL_DURATION = 2.6
+CRASH_FPS = 18.0
+CRASH_DURATION = 86 / CRASH_FPS
 ATTENDANCE_RISE_DURATION = 1.8
 ROLL_CALL_DURATION = 2.85
 ATTENDANCE_FADE_DURATION = 0.72
@@ -31,8 +39,11 @@ CLOCK_EPSILON = 1e-9
 
 class Scene(Enum):
     TITLE = auto()
+    INTRO = auto()
     COUNTDOWN = auto()
     RUN = auto()
+    CRASH = auto()
+    DORM_ARRIVAL = auto()
     PETTING = auto()
     PAUSED = auto()
     SUCCESS = auto()
@@ -98,6 +109,9 @@ class Game:
     pet_time: float = 0.0
     resume_scene: Scene = Scene.RUN
     cat_deck: list[CampusCat] = field(default_factory=list)
+    intro_stage: int = 0
+    warning_played: bool = False
+    bridge_start_distance: float | None = None
 
     @property
     def ending_ready(self) -> bool:
@@ -144,7 +158,9 @@ class Game:
         self.scene = scene
         self.scene_time = 0
         self.notify({
-            Scene.COUNTDOWN: "start", Scene.SUCCESS: "win",
+            Scene.INTRO: "start", Scene.COUNTDOWN: "start",
+            Scene.CRASH: "crash_bgm",
+            Scene.DORM_ARRIVAL: "win", Scene.SUCCESS: "signin",
             Scene.ROLL_CALL: "call", Scene.ABSENT: "stamp", Scene.PETTING: "pet",
         }.get(scene, ""))
 
@@ -155,7 +171,7 @@ class Game:
         self.action_time = 0
         self.slide_on_landing = False
         self.obstacles.clear()
-        self.until_spawn = 0.12
+        self.until_spawn = 0.55
         self.tracking_hold = self.escaped = self.timed_out = False
         self.hit_name = ""
         self.active_cat = None
@@ -163,7 +179,10 @@ class Game:
         self.resume_scene = Scene.RUN
         self.cat_deck = list(CAMPUS_CATS)
         self.rng.shuffle(self.cat_deck)
-        self.change_scene(Scene.COUNTDOWN)
+        self.intro_stage = 0
+        self.warning_played = False
+        self.bridge_start_distance = None
+        self.change_scene(Scene.INTRO)
 
     def control(self, action: Action) -> None:
         if action is Action.PAUSE:
@@ -245,14 +264,41 @@ class Game:
 
     def update(self, dt: float, target_x: float | None) -> None:
         self.scene_time += dt
+        if self.scene is Scene.INTRO:
+            if self.intro_stage < 1 and self.scene_time >= INTRO_CHECKIN_END:
+                self.intro_stage = 1
+                self.notify("signin")
+            if self.intro_stage < 2 and self.scene_time >= INTRO_SIGNIN_END:
+                self.intro_stage = 2
+                self.notify("dash")
+            if self.scene_time >= INTRO_SIGNIN_END:
+                sprint_t = min(1.0, (self.scene_time - INTRO_SIGNIN_END) / (INTRO_DURATION - INTRO_SIGNIN_END))
+                ease = sprint_t * sprint_t * (3.0 - 2.0 * sprint_t)
+                self.distance += START_SPEED * ease * dt
+            if self.scene_time >= INTRO_DURATION:
+                self.change_scene(Scene.RUN)
+            return
         if self.scene is Scene.COUNTDOWN and self.scene_time >= 3:
             self.change_scene(Scene.RUN)
+            return
+        if self.scene is Scene.DORM_ARRIVAL:
+            if self.scene_time >= DORM_ARRIVAL_DURATION - CLOCK_EPSILON:
+                self.change_scene(Scene.SUCCESS)
+            return
+        if self.scene is Scene.CRASH:
+            if self.scene_time >= CRASH_DURATION - CLOCK_EPSILON:
+                self.change_scene(Scene.ABSENT)
             return
         if self.scene is Scene.SUCCESS and self.scene_time >= ATTENDANCE_RISE_DURATION - CLOCK_EPSILON:
             self.change_scene(Scene.ROLL_CALL)
             return
         if self.scene is Scene.ROLL_CALL and self.scene_time >= ROLL_CALL_DURATION - CLOCK_EPSILON:
             self.change_scene(Scene.ABSENT)
+            return
+        if self.scene is Scene.ABSENT:
+            if not self.warning_played and self.ending_ready:
+                self.warning_played = True
+                self.notify("warning")
             return
         if self.scene is Scene.PETTING:
             self._update_petting(dt, target_x)
@@ -281,6 +327,8 @@ class Game:
 
         travel = self.speed * dt
         self.distance += travel
+        if self.bridge_start_distance is None and self.progress >= BRIDGE_START_PROGRESS:
+            self.bridge_start_distance = self.distance
         self.until_spawn -= dt
         if self.until_spawn <= 0 and self.running_time < self.course_duration - 1.9:
             self.spawn_row()
@@ -299,8 +347,9 @@ class Game:
                 elif overlaps and not avoided:
                     self.best = max(self.best, self.running_time)
                     self.hit_name = style.name
+                    self.action = None
                     self.notify("hit")
-                    self.change_scene(Scene.ABSENT)
+                    self.change_scene(Scene.CRASH)
                     return
         self.obstacles = [obstacle for obstacle in self.obstacles if obstacle.y < HEIGHT + 120]
 
@@ -308,7 +357,8 @@ class Game:
             self.running_time = self.course_duration
             self.best = self.course_duration
             self.escaped = True
-            self.change_scene(Scene.SUCCESS)
+            self.action = None
+            self.change_scene(Scene.DORM_ARRIVAL)
         elif self.elapsed >= self.duration - CLOCK_EPSILON:
             self._timeout()
         elif touched_cat is not None:
