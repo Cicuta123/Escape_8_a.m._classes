@@ -1,7 +1,11 @@
 """Train and export the TensorFlow/Keras dual-branch hand gesture classifier.
 
 Usage:
-    .venv-macos/bin/python train_gesture_tf.py
+    .venv-macos/bin/python train_gesture_tf.py      (macOS)
+    .venv/Scripts/python.exe train_gesture_tf.py    (Windows)
+
+All training data is synthetic: _make_hand_pose() draws hand shapes for each
+gesture from hand-picked finger ranges. No real webcam recordings are used.
 
 Outputs:
     models/gesture_net.weights.npz Compressed weights for the in-game Keras model
@@ -151,9 +155,10 @@ def _sample_class_params(rng: np.random.Generator, cls: int) -> tuple[tuple[floa
 
 
 def generate_dataset(samples_per_class: int = 1200) -> tuple[np.ndarray, np.ndarray]:
-    """Synthesize temporal 8-frame sequences of 57-D hand landmark features."""
-    # Generate diverse real-world kinematic feature vectors directly from 21-landmark poses
-    # and label consistently with the physical hand-geometry manifold so real webcams match 100%.
+    """Synthesize labelled sequences of WINDOW_SIZE (4) frames, each a 21-D feature vector."""
+    # Each sample is one generated hand pose per frame, run through the same
+    # extract_hand_features() the game uses. In about 55% of samples the hand
+    # starts in another gesture and switches partway, so the model learns transitions.
     rng = np.random.default_rng(SEED)
     total = samples_per_class * NUM_CLASSES
     X = np.empty((total, WINDOW_SIZE, FEATURE_DIM), dtype=np.float32)

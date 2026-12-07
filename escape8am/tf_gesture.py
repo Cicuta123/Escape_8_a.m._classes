@@ -2,13 +2,16 @@
 
 Architecture (Functional API):
 - Spatial branch: Residual MLP (Dense -> BatchNorm -> GELU -> Dropout + skip connection)
-  operating on the newest 57-D normalized hand landmark feature vector.
+  operating on the newest frame's 21-D hand feature vector (see extract_hand_features).
 - Temporal branch: Conv1D -> Bidirectional GRU -> custom TemporalAttentionPooling layer
-  operating on an 8-frame sliding window of hand landmark features.
+  operating on a sliding window of the last WINDOW_SIZE (4) frames.
 - Fusion head: Concatenated spatio-temporal embedding -> Dense -> Softmax (5 classes).
 
-At runtime, the game loads the exported TFLite model (`models/gesture_net.tflite`)
-for sub-millisecond inference, falling back to the full `.keras` model if needed.
+At runtime the game rebuilds this model and loads the trained weights from
+`models/gesture_net.weights.npz` (written by train_gesture_tf.py). A TFLite model at
+`models/gesture_net.tflite` would be tried first, but the repository does not ship one.
+If TensorFlow is missing or loading fails, `ready` stays False and gestures.py falls
+back to its rule-based classify().
 """
 
 from __future__ import annotations
@@ -47,10 +50,12 @@ def _dist(a: tuple[float, float], b: tuple[float, float]) -> float:
 
 
 def extract_hand_features(points: Sequence[tuple[float, float]]) -> np.ndarray:
-    """Convert 21 hand landmarks into a 21-D domain-invariant kinematic feature vector.
+    """Convert 21 hand landmarks into a 21-D feature vector.
 
-    Using pure scale/translation/rotation/mirror-invariant ratios & joint angles
-    eliminates sim-to-real domain gap across different webcams and hand shapes.
+    Every feature is a distance ratio or a joint-angle cosine, so the values barely
+    change when the hand moves, comes closer to the camera, tilts or is mirrored.
+    Layout: [0:12] three values per finger (index, middle, ring, pinky),
+    [12:17] fingertip-to-wrist reach (thumb..pinky), [17:21] spreads between tips.
     """
     wrist = points[0]
     palm_size = max(0.025, _dist(wrist, points[9]))
@@ -80,7 +85,12 @@ def extract_hand_features(points: Sequence[tuple[float, float]]) -> np.ndarray:
 
 
 def _kinematic_prior(features: np.ndarray) -> np.ndarray:
-    """Compute a soft kinematic probability prior from the 21-D invariant features."""
+    """Rule-based guess from the same features: 0.88 for the class the rules pick, 0.03 for the rest.
+
+    These are the hand-written rules of gestures.classify(), with slightly looser
+    thresholds. features[13] = index tip reach, [17] = thumb tip to index base,
+    [18] = index tip to middle tip (how wide the V is).
+    """
     extended = [
         bool(features[3 * i] > 1.32 and features[3 * i + 1] > 0.11)
         for i in range(4)
@@ -255,6 +265,7 @@ class TFGestureClassifier:
 
     def predict(self, points: Sequence[tuple[float, float]]) -> tuple[Action | None, bool, float]:
         features = extract_hand_features(points)
+        # On the first frame, fill the window with copies so the model always gets WINDOW_SIZE frames.
         if not self._window:
             for _ in range(WINDOW_SIZE):
                 self._window.append(features)
@@ -269,8 +280,9 @@ class TFGestureClassifier:
         else:
             tf_probs = self._predict_fn(seq).numpy()[0]
 
-        # Neuro-symbolic fusion: combine learned TF spatio-temporal probabilities
-        # with the domain-invariant kinematic prior for instant real-webcam response.
+        # Mix the network's probabilities (65%) with the rule-based prior (35%).
+        # The prior alone adds at most 0.35 * 0.88 = 0.31, below every threshold,
+        # so an action only fires when the network agrees.
         probs = 0.65 * tf_probs + 0.35 * _kinematic_prior(features)
         self.last_probs = probs
         class_idx = int(np.argmax(probs))
