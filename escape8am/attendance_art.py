@@ -13,7 +13,7 @@ ATTENDANCE_HEIGHT = 608
 
 
 class AttendanceArt:
-    def __init__(self) -> None:
+    def __init__(self):
         self.signed_in_card = self._load_card("signed-in")
         self.absent_card = self._load_card("absent")
 
@@ -32,7 +32,7 @@ class AttendanceArt:
         absent = pg.transform.smoothscale(self.absent_card, size)
         return signed_in, absent
 
-    def draw(self, output: pg.Surface, game: Game, center_x: int | None = None) -> None:
+    def draw(self, output: pg.Surface, game: Game, center_x: int | None = None):
         scale = output.get_height() / HEIGHT
         signed_in, absent = self._scaled_cards(max(1, round(ATTENDANCE_HEIGHT * scale)))
         card = signed_in if game.escaped else absent

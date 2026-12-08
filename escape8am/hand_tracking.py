@@ -64,16 +64,16 @@ class HandCamera:
         with self._output_lock:
             return self._latest
 
-    def _publish(self, frame: Frame) -> None:
+    def _publish(self, frame: Frame):
         with self._output_lock:
             self._latest = frame
 
-    def _capture_failed(self, reason: str) -> None:
+    def _capture_failed(self, reason: str):
         with self._input:
             self._capture_error = reason
             self._input.notify()
 
-    def _capture(self) -> None:
+    def _capture(self):
         try:
             if self._permission is not None and not self._wait_for_permission(self._permission):
                 if not self._stop.is_set():
@@ -92,7 +92,7 @@ class HandCamera:
                 continue
         return False
 
-    def _capture_with_fallback(self) -> None:
+    def _capture_with_fallback(self):
         if platform == "darwin":
             backends = (cv2.CAP_AVFOUNDATION,)
         elif platform == "win32":
@@ -148,7 +148,7 @@ class HandCamera:
                 return None
             return self._raw_frame
 
-    def _infer(self) -> None:
+    def _infer(self):
         try:
             if not MODEL_PATH.is_file():
                 installer = "Play.command" if platform == "darwin" else "Install.cmd"
@@ -173,7 +173,7 @@ class HandCamera:
         finally:
             self._stop.set()
 
-    def _track_frames(self, landmarker) -> None:
+    def _track_frames(self, landmarker):
         timestamp = 0.0
         last_ms = -1
         next_infer = 0.0
@@ -201,7 +201,7 @@ class HandCamera:
             points = [(point.x, point.y) for point in landmarks[0]] if landmarks else []
             self._publish(Frame(timestamp, preview, points, "Tracking hand" if points else "Show one hand to the camera"))
 
-    def close(self) -> None:
+    def close(self):
         self._stop.set()
         with self._input:
             self._input.notify_all()

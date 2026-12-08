@@ -61,10 +61,10 @@ def with_backpack(sprite: pg.Surface, progress: float) -> pg.Surface:
     def point(x: float, y: float) -> tuple[int, int]:
         return round(x * width), round(y * height)
 
-    def line(points, color, thickness: int) -> None:
+    def line(points, color, thickness: int):
         pg.draw.lines(overlay, color, False, [point(x, y) for x, y in points], thickness * scale)
 
-    def panel(x: float, y: float, w: float, h: float, color, radius: int) -> None:
+    def panel(x: float, y: float, w: float, h: float, color, radius: int):
         rect = pg.Rect(*point(x, y), *point(w, h))
         pg.draw.rect(overlay, color, rect, border_radius=radius * scale)
 
@@ -174,7 +174,7 @@ def build_splat_sprite() -> pg.Surface:
     def px(x: float, y: float) -> tuple[int, int]:
         return round(x * scale), round(y * scale)
 
-    def limb(start, end, thickness: int) -> None:
+    def limb(start, end, thickness: int):
         p1, p2 = px(*start), px(*end)
         r = thickness * scale
         pg.draw.line(canvas, outline, p1, p2, r * 2 + 4 * scale)
@@ -275,7 +275,7 @@ class BackRig:
         angle_deg: float = 0.0,
         scale_x: float = 1.0,
         scale_y: float = 1.0,
-    ) -> None:
+    ):
         pw, ph = part.get_size()
         sw, sh = max(1, round(pw * scale_x)), max(1, round(ph * scale_y))
         scaled = pg.transform.smoothscale(part, (sw, sh)) if (sw != pw or sh != ph) else part
@@ -290,7 +290,7 @@ class BackRig:
         canvas.blit(rotated, rect)
 
     @staticmethod
-    def _draw_backpack_hi(canvas: pg.Surface, cx: float, cy: float, scale_x: float = 1.0, scale_y: float = 1.0) -> None:
+    def _draw_backpack_hi(canvas: pg.Surface, cx: float, cy: float, scale_x: float = 1.0, scale_y: float = 1.0):
         bag = (186, 146, 112)
         edge = (112, 77, 54)
         pocket = (211, 173, 135)
@@ -357,7 +357,7 @@ class BackRig:
         tcx = ox + 151.0
         tcy = oy + 240.0
 
-        def draw_legs() -> None:
+        def draw_legs():
             self._blit_pivoted(
                 canvas, self.left_leg, self.l_hip,
                 (ox + self.l_hip[0], oy + self.l_hip[1] + l_leg_dy),
@@ -532,13 +532,13 @@ class RunnerArt:
     def run_frame(self, distance: float) -> pg.Surface:
         return self.run_frames[int(distance / 36.0) % len(self.run_frames)]
 
-    def draw_pose(self, surface: pg.Surface, x: int, y: int, progress: float = 0.0, height: float = 0.0) -> None:
+    def draw_pose(self, surface: pg.Surface, x: int, y: int, progress: float = 0.0, height: float = 0.0):
         shadow_width = round(49 - height * 0.24)
         pg.draw.ellipse(surface, (24, 38, 54), (x - shadow_width // 2, y - 3, shadow_width, 13))
         sprite = self.turn_frame(progress)
         surface.blit(sprite, sprite.get_rect(midbottom=(x, y - round(height))))
 
-    def draw(self, surface: pg.Surface, x: int, y: int, game: Game) -> None:
+    def draw(self, surface: pg.Surface, x: int, y: int, game: Game):
         progress = game.jump_progress
         height = game.height
         if progress is not None:

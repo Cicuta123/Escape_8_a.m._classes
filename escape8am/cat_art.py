@@ -108,7 +108,7 @@ def draw_arm(
     reach: float,
     body: pg.Surface,
     body_rect: pg.Rect,
-) -> None:
+):
     """Draw the arm as a rounded curve from shoulder to paw."""
     control = pg.Vector2(shoulder.x + 5 + 11 * reach, max(shoulder.y, hand.y) + 23)
     progress = np.linspace(0, 1, 17, dtype=np.float32)
@@ -178,7 +178,7 @@ class CatArt:
         pose = pg.image.load(CAT_ASSETS / "nawa-crouch.png")
         self.crouch = bounded_scale(trim_alpha(pose), 125, 141).convert_alpha()
 
-    def draw_obstacle(self, surface: pg.Surface, key: str, facing: str, x: int, y: int, seconds: float) -> None:
+    def draw_obstacle(self, surface: pg.Surface, key: str, facing: str, x: int, y: int, seconds: float):
         lift = max(-1, min(1, round(1.3 * sin(seconds * tau / 1.22 + x / 64))))
         sprite = self.idle[key][facing][lift]
         ground = pg.Rect(0, 0, sprite.get_width(), 13)
@@ -186,7 +186,7 @@ class CatArt:
         pg.draw.ellipse(surface, SHADOW, ground)
         surface.blit(sprite, sprite.get_rect(midbottom=(x, y + 3)))
 
-    def draw_petting(self, surface: pg.Surface, key: str, seconds: float, box: pg.Rect) -> None:
+    def draw_petting(self, surface: pg.Surface, key: str, seconds: float, box: pg.Rect):
         base = box.bottom - 41
         rub, reach, nuzzle = rub_at(seconds)
         cat, spine = self.moving[key].frame(seconds, nuzzle)

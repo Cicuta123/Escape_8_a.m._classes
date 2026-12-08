@@ -196,7 +196,7 @@ def generate_dataset(samples_per_class: int = 1200) -> tuple[np.ndarray, np.ndar
     return X[perm], y[perm]
 
 
-def save_plots(history: dict, cm: np.ndarray) -> None:
+def save_plots(history: dict, cm: np.ndarray):
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
     # 1. Training & Validation Curves
@@ -241,7 +241,7 @@ def save_plots(history: dict, cm: np.ndarray) -> None:
     plt.close(fig)
 
 
-def main() -> None:
+def main():
     tf.keras.utils.set_random_seed(SEED)
     print("Generating spatio-temporal hand gesture dataset...", flush=True)
     X, y = generate_dataset(samples_per_class=1200)

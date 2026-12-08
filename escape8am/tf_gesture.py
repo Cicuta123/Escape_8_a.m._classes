@@ -200,7 +200,7 @@ class TFGestureClassifier:
         self,
         tflite_path: Path = GESTURE_TFLITE_PATH,
         weights_path: Path = GESTURE_WEIGHTS_PATH,
-    ) -> None:
+    ):
         self._window: deque[np.ndarray] = deque(maxlen=WINDOW_SIZE)
         self._interpreter = None
         self._input_index = 0
@@ -219,7 +219,7 @@ class TFGestureClassifier:
             self._keras_model is not None and self._predict_fn is not None
         )
 
-    def _load(self, tflite_path: Path, weights_path: Path) -> None:
+    def _load(self, tflite_path: Path, weights_path: Path):
         try:
             import tensorflow as tf
         except ImportError:
@@ -258,7 +258,7 @@ class TFGestureClassifier:
                 self.backend = "unavailable"
                 print(f"Keras model load warning: {error}", flush=True)
 
-    def reset(self) -> None:
+    def reset(self):
         self._window.clear()
         self.last_label = "NEUTRAL"
         self.last_confidence = 0.0

@@ -5,9 +5,7 @@ import os
 import sys
 from time import monotonic
 from typing import TYPE_CHECKING
-
 import pygame as pg
-
 from escape8am.game import HEIGHT, WIDTH, Action, Game, Scene
 from escape8am.gestures import START_HOLD_SECONDS, GestureInput
 from escape8am.presentation import GESTURE_NAMES, Screen
@@ -21,7 +19,7 @@ TRACKING_TIMEOUT = 0.55
 
 
 class App:
-    def __init__(self) -> None:
+    def __init__(self):
         pg.mixer.pre_init(22050, -16, 1, 512)
         pg.init()
         pg.display.set_caption("Escape the 8 AM Class")
@@ -48,7 +46,7 @@ class App:
             installer = "bash Play.command" if sys.platform == "darwin" else "Install.cmd"
             raise SystemExit(f"Camera dependencies unavailable. Run {installer}. {error}") from error
 
-    def start_run(self) -> None:
+    def start_run(self):
         self.start_hold_since = None
         self.start_progress = 0.0
         self.controls.target = None
@@ -89,7 +87,7 @@ class App:
             label = ""
         return self.controls.target, label
 
-    def _update_start_hold(self, now: float, pointing: bool) -> None:
+    def _update_start_hold(self, now: float, pointing: bool):
         if not pointing:
             self.start_hold_since = None
             self.start_progress = 0.0
@@ -101,7 +99,7 @@ class App:
         if self.start_progress >= 1.0:
             self.start_run()
 
-    def run(self) -> None:
+    def run(self):
         try:
             while self.running:
                 dt = min(self.clock.tick(60) / 1000.0, 0.05)
@@ -125,7 +123,7 @@ class App:
             pg.quit()
 
 
-def main() -> None:
+def main():
     app = App()
     app.run()
 

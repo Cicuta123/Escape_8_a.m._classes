@@ -154,7 +154,7 @@ class Game:
             return Action.SLIDE
         return None
 
-    def change_scene(self, scene: Scene) -> None:
+    def change_scene(self, scene: Scene):
         self.scene = scene
         self.scene_time = 0
         self.notify({
@@ -164,7 +164,7 @@ class Game:
             Scene.ROLL_CALL: "call", Scene.ABSENT: "stamp", Scene.PETTING: "pet",
         }.get(scene, ""))
 
-    def start(self) -> None:
+    def start(self):
         self.elapsed = self.running_time = self.distance = 0.0
         self.player_x = (ROAD_LEFT + ROAD_RIGHT) / 2
         self.action = None
@@ -184,7 +184,7 @@ class Game:
         self.bridge_start_distance = None
         self.change_scene(Scene.INTRO)
 
-    def control(self, action: Action) -> None:
+    def control(self, action: Action):
         if action is Action.PAUSE:
             if self.scene in (Scene.RUN, Scene.PETTING):
                 self.resume_scene = self.scene
@@ -202,13 +202,13 @@ class Game:
             # Sliding stays on the ground, so a jump may interrupt it.
             self._begin_action(action)
 
-    def _begin_action(self, action: Action, elapsed: float = 0.0) -> None:
+    def _begin_action(self, action: Action, elapsed: float = 0.0):
         self.action = action
         self.action_time = elapsed
         self.slide_on_landing = False
         self.notify("jump" if action is Action.JUMP else "slide")
 
-    def spawn_row(self) -> None:
+    def spawn_row(self):
         # Each row leaves a full lane open. At the fastest pace the time
         # between rows still exceeds the time to cross the entire corridor.
         obstacle_count = 1 + int(self.progress > 0.23 and self.rng.random() < 0.54)
@@ -230,20 +230,20 @@ class Game:
                 self.obstacles.append(Obstacle(kind, position))
         self.until_spawn += (1.84 - 0.57 * self.progress) * self.rng.uniform(0.92, 1.08)
 
-    def _start_petting(self, obstacle: Obstacle) -> None:
+    def _start_petting(self, obstacle: Obstacle):
         self.active_cat = obstacle
         self.pet_time = 0.0
         self.action = None
         self.slide_on_landing = False
         self.change_scene(Scene.PETTING)
 
-    def _timeout(self) -> None:
+    def _timeout(self):
         self.elapsed = self.duration
         self.timed_out = True
         self.active_cat = None
         self.change_scene(Scene.ABSENT)
 
-    def _update_petting(self, dt: float, target_x: float | None) -> None:
+    def _update_petting(self, dt: float, target_x: float | None):
         step = min(dt, PET_DURATION - self.pet_time)
         self.elapsed = min(self.duration, self.elapsed + step)
         self.pet_time += step
@@ -262,7 +262,7 @@ class Game:
         if dt - step > CLOCK_EPSILON:
             self.update(dt - step, target_x)
 
-    def update(self, dt: float, target_x: float | None) -> None:
+    def update(self, dt: float, target_x: float | None):
         self.scene_time += dt
         if self.scene is Scene.INTRO:
             if self.intro_stage < 1 and self.scene_time >= INTRO_CHECKIN_END:

@@ -104,7 +104,7 @@ def use_cjk_font() -> str | None:
 
 
 class Screen:
-    def __init__(self) -> None:
+    def __init__(self):
         self.surface = pg.Surface((WIDTH, HEIGHT)).convert()
         self.runner_art = RunnerArt()
         self.cat_art = CatArt()
@@ -145,24 +145,24 @@ class Screen:
             self.fonts[key].set_bold(bold if not heading else font_path is None)
         return self.fonts[key].render(value, True, color)
 
-    def text(self, value: str, x: int, y: int, size: int = 22, color=PAPER, bold=False, center=False, *, heading=False, cjk=False) -> None:
+    def text(self, value: str, x: int, y: int, size: int = 22, color=PAPER, bold=False, center=False, *, heading=False, cjk=False):
         image = self._text_image(value, size, color, bold, heading, cjk)
         area = image.get_rect(center=(x, y)) if center else image.get_rect(topleft=(x, y))
         self.surface.blit(image, area)
 
-    def box(self, color, rect, radius=12, border=None) -> None:
+    def box(self, color, rect, radius=12, border=None):
         pg.draw.rect(self.surface, color, rect, border_radius=radius)
         if border:
             pg.draw.rect(self.surface, border, rect, width=1, border_radius=radius)
 
-    def progress_bar(self, rect: pg.Rect, fraction: float, track, fill, *, minimum_width=0) -> None:
+    def progress_bar(self, rect: pg.Rect, fraction: float, track, fill, *, minimum_width=0):
         radius = rect.height // 2
         self.box(track, rect, radius)
         width = max(minimum_width, round(rect.width * fraction))
         if width:
             self.box(fill, (rect.x, rect.y, width, rect.height), radius)
 
-    def campus_card(self, rect, radius=15) -> None:
+    def campus_card(self, rect, radius=15):
         pg.draw.rect(self.surface, WARM_SHADOW, pg.Rect(rect).move(2, 3), border_radius=radius)
         pg.draw.rect(self.surface, CREAM, rect, border_radius=radius)
         pg.draw.rect(self.surface, NAVY, rect, width=2, border_radius=radius)
@@ -213,7 +213,7 @@ class Screen:
             pg.draw.line(base, CURB_EDGE, (x, 0), (x, HEIGHT))
         return base
 
-    def corridor(self, game: Game) -> None:
+    def corridor(self, game: Game):
         self._draw_scrolling_road(game.distance, game.progress, game.bridge_start_distance, game.elapsed)
         for obstacle in game.obstacles:
             x, y = obstacle.x, int(obstacle.y)
@@ -230,7 +230,7 @@ class Screen:
         progress: float,
         bridge_start_distance: float | None = None,
         elapsed: float = 0.0,
-    ) -> None:
+    ):
         self.surface.blit(self.courtyard, (0, 0))
         tile_h = self.road_tile.get_height()
         src_y = tile_h - (int(distance) % tile_h)
@@ -249,7 +249,7 @@ class Screen:
             for index in range(20):
                 self.box(CREAM if index % 2 else GREEN, (ROAD_LEFT + index * 30, finish_y, 28, 12), 2)
 
-    def _draw_bridge_segment(self, distance: float, bridge_start: float, elapsed: float) -> None:
+    def _draw_bridge_segment(self, distance: float, bridge_start: float, elapsed: float):
         enter_y = round(distance - bridge_start)
         exit_y = round(enter_y - BRIDGE_LENGTH)
         if enter_y <= -48 or exit_y >= HEIGHT + 48:
@@ -281,7 +281,7 @@ class Screen:
 
         self._draw_bridge_landings(enter_y, exit_y)
 
-    def _draw_bridge_rails(self, distance: float, top_y: int, bot_y: int) -> None:
+    def _draw_bridge_rails(self, distance: float, top_y: int, bot_y: int):
         span_h = bot_y - top_y
         prev_clip = self.surface.get_clip()
         self.surface.set_clip(pg.Rect(0, top_y, WIDTH, span_h))
@@ -300,7 +300,7 @@ class Screen:
                     pg.draw.line(self.surface, (232, 132, 114), (rx, ry - 4), (rx + 14, ry - 4), 1)
         self.surface.set_clip(prev_clip)
 
-    def _draw_bridge_landings(self, enter_y: int, exit_y: int) -> None:
+    def _draw_bridge_landings(self, enter_y: int, exit_y: int):
         for edge_y, is_entry in ((enter_y, True), (exit_y, False)):
             if -42 <= edge_y <= HEIGHT + 42:
                 # Stone bridge abutment connecting red brick walkway <-> wood deck.
@@ -332,7 +332,7 @@ class Screen:
         sprites.update(dict.fromkeys(CURVED_ROOF_BUILDINGS, curved_roof))
         return sprites
 
-    def obstacle(self, kind: str, x: int, y: int) -> None:
+    def obstacle(self, kind: str, x: int, y: int):
         if kind in self.buildings:
             building = self.buildings[kind]
             footprint = building.get_rect(midbottom=(x, y + 6))
@@ -352,15 +352,15 @@ class Screen:
             raise ValueError(f"No drawing defined for obstacle {kind!r}")
         self.obstacle_hint(instruction, x, hint_y)
 
-    def obstacle_hint(self, label: str, x: int, y: int, *, building=False) -> None:
+    def obstacle_hint(self, label: str, x: int, y: int, *, building=False):
         fill, ink = (NAVY, CREAM) if building else (CREAM, NAVY)
         text = self._text_image(label, 13, ink, True)
         rect = text.get_rect(center=(x, y))
         self.box(fill, rect.inflate(12, 5), 6, NAVY)
         self.surface.blit(text, rect)
 
-    def _draw_pop_quiz(self, x: int, y: int) -> None:
-        def sheet_shape(points: tuple[tuple[int, int], ...], fill: tuple[int, int, int]) -> None:
+    def _draw_pop_quiz(self, x: int, y: int):
+        def sheet_shape(points: tuple[tuple[int, int], ...], fill: tuple[int, int, int]):
             outline = [(x + dx, y + dy) for dx, dy in points]
             pg.draw.polygon(self.surface, fill, outline)
             pg.draw.polygon(self.surface, INK, outline, 1)
@@ -380,7 +380,7 @@ class Screen:
             pg.draw.rect(self.surface, (120, 116, 103), (x - 7, y + row, 4, 4), 1)
             pg.draw.line(self.surface, (120, 116, 103), (x, y + row + 2), (x + 22, y + row + 2))
 
-    def _draw_attendance_banner(self, x: int, y: int) -> None:
+    def _draw_attendance_banner(self, x: int, y: int):
         pg.draw.ellipse(self.surface, WARM_SHADOW, (x - 72, y + 2, 144, 14))
         for post in (x - 61, x + 61):
             self.box((103, 119, 136), (post - 10, y + 3, 20, 8), 3, INK)
@@ -395,13 +395,13 @@ class Screen:
         pg.draw.line(self.surface, (125, 150, 195), (x - 48, y - 45), (x + 48, y - 45))
         self.text("8 AM ATTENDANCE", x, y - 53, 12, (255, 238, 198), True, True)
 
-    def cat_label(self, name: str, x: int, y: int) -> None:
+    def cat_label(self, name: str, x: int, y: int):
         label = self._text_image(name, 13, PAPER, True)
         rect = label.get_rect(center=(x, y))
         self.box(INK, rect.inflate(16, 6), 7, BORDER)
         self.surface.blit(label, rect)
 
-    def petting(self, game: Game) -> None:
+    def petting(self, game: Game):
         if game.active_cat is None or game.active_cat.cat is None:
             return
         cat = game.active_cat.cat
@@ -416,7 +416,7 @@ class Screen:
         bar = pg.Rect(frame.left + 37, frame.bottom - 12, frame.width - 74, 4)
         self.progress_bar(bar, game.pet_time / PET_DURATION, PANEL_LIGHT, CYAN)
 
-    def _draw_camera_feed(self, frame: "Frame | None", rect: pg.Rect) -> None:
+    def _draw_camera_feed(self, frame: "Frame | None", rect: pg.Rect):
         self.box(STONE, rect, 6, MORTAR)
         if frame is None or frame.preview_rgb is None:
             self.text("Waiting for camera", *rect.center, 18, QUIET_INK, center=True)
@@ -439,7 +439,7 @@ class Screen:
             pg.draw.circle(self.surface, AMBER, dots[8], 6)
             self.surface.set_clip(previous_clip)
 
-    def camera_card(self, frame: "Frame | None", gesture: str, progress: float = 0.0) -> None:
+    def camera_card(self, frame: "Frame | None", gesture: str, progress: float = 0.0):
         self.campus_card(CAMERA_PANEL)
         self.text("Camera preview", 859, 99, 22, NAVY, heading=True)
         pg.draw.circle(self.surface, GREEN if frame and frame.points else MORTAR, (1072, 111), 4)
@@ -449,7 +449,7 @@ class Screen:
         if progress:
             self.progress_bar(pg.Rect(860, 340, 221, 6), progress, BAR_TRACK, GREEN, minimum_width=1)
 
-    def title(self, frame: "Frame | None", gesture: str, start_progress: float, duration: float) -> None:
+    def title(self, frame: "Frame | None", gesture: str, start_progress: float, duration: float):
         self.surface.blit(self.title_background, (0, 0))
         panel = pg.Rect(46, 76, 676, 554)
         self.campus_card(panel, 23)
@@ -485,7 +485,7 @@ class Screen:
         self.text(f"Run time limit: {duration:g} sec", 970, 506, 19, NAVY, True, True)
         self.text("Cats cost three seconds.", 970, 532, 15, QUIET_INK, center=True)
 
-    def hud(self, game: Game, frame: "Frame | None", gesture: str, *, show_left: bool = True) -> None:
+    def hud(self, game: Game, frame: "Frame | None", gesture: str, *, show_left: bool = True):
         if show_left:
             self.campus_card((25, 85, 179, 278))
             remaining = max(0, int(game.duration - game.elapsed + 0.99))
@@ -502,7 +502,7 @@ class Screen:
         for index, (_, _, label) in enumerate(GESTURE_GUIDE):
             self.text(label, 860, 442 + 24 * index, 18, NAVY)
 
-    def prompt(self, headline: str, caption: str, footer: str = "") -> None:
+    def prompt(self, headline: str, caption: str, footer: str = ""):
         self.surface.blit(self.dim, (0, 0))
         self.box(PANEL, (300, 237, 520, 245), 18, BORDER)
         self.text(headline, 560, 311, 47, AMBER, True, True)
@@ -540,7 +540,7 @@ class Screen:
         self.attendance_art.draw(output, game, center_x=scaled_cx)
         return output
 
-    def _draw_ending_story_card(self, game: Game, ease: float, anim_t: float) -> None:
+    def _draw_ending_story_card(self, game: Game, ease: float, anim_t: float):
         slide_x = round(140 * (1.0 - ease))
         card = pg.Rect(542 + slide_x, 96, 524, 526)
         self.campus_card(card, 22)
@@ -580,7 +580,7 @@ class Screen:
         self.box(GREEN, restart, 12, NAVY)
         self.text("Show an open palm to try again", restart.centerx, restart.centery, 18, CREAM, True, True)
 
-    def _draw_classroom_gate(self, scroll_y: float, signed_in: bool, t: float) -> None:
+    def _draw_classroom_gate(self, scroll_y: float, signed_in: bool, t: float):
         base_y = round(318 + scroll_y)
         if base_y - 180 > HEIGHT:
             return
@@ -606,7 +606,7 @@ class Screen:
             handle_x = leaf.right - 9 if side < 0 else leaf.left + 9
             pg.draw.circle(self.surface, AMBER, (handle_x, leaf.top + 52), 4)
 
-    def _draw_speech_bubble(self, text: str, x: int, y: int) -> None:
+    def _draw_speech_bubble(self, text: str, x: int, y: int):
         label = self._text_image(text, 16, NAVY, True)
         bubble = label.get_rect(center=(x, y)).inflate(26, 16)
         pg.draw.rect(self.surface, WARM_SHADOW, bubble.move(2, 3), border_radius=12)
@@ -616,7 +616,7 @@ class Screen:
         pg.draw.lines(self.surface, NAVY, False, (tail[0], tail[2], tail[1]), 2)
         self.surface.blit(label, label.get_rect(center=bubble.center))
 
-    def intro(self, game: Game) -> None:
+    def intro(self, game: Game):
         t = game.scene_time
         center_x = (ROAD_LEFT + ROAD_RIGHT) // 2
         signed_in = t >= INTRO_CHECKIN_END
@@ -652,7 +652,7 @@ class Screen:
                 lx = ROAD_LEFT + 18 + (index % 2) * (ROAD_RIGHT - ROAD_LEFT - 36)
                 pg.draw.line(self.surface, LANE_MARK, (lx, ly), (lx, ly + 42), 2)
 
-    def _draw_intro_signin_card(self, game: Game) -> None:
+    def _draw_intro_signin_card(self, game: Game):
         t = game.scene_time
         if t < INTRO_CHECKIN_END:
             return
@@ -683,7 +683,7 @@ class Screen:
             pg.draw.lines(self.surface, CREAM, False, [(cx - 6, cy), (cx - 1, cy + 6), (cx + 8, cy - 6)], 3)
             self.text("SIGNED IN!", badge.centerx + 12, badge.centery, 20, CREAM, True, True)
 
-    def dorm_arrival(self, game: Game) -> None:
+    def dorm_arrival(self, game: Game):
         t = game.scene_time
         phase = min(1.0, t / DORM_ARRIVAL_DURATION)
         # Full-screen illustrated Ling Yun 8 dorm entrance.
@@ -721,7 +721,7 @@ class Screen:
         image = pg.image.load(self.crash_frame_paths[index]).convert()
         return image if image.get_size() == size else pg.transform.smoothscale(image, size).convert()
 
-    def crash(self, game: Game) -> None:
+    def crash(self, game: Game):
         """Play the pre-baked cartoonized crash video once for its full duration."""
         self.corridor(game)
         self.surface.blit(self.dim, (0, 0))

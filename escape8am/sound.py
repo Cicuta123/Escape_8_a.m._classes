@@ -23,7 +23,7 @@ EFFECT_VOLUMES = {
 
 
 class Sounds:
-    def __init__(self) -> None:
+    def __init__(self):
         self.effects: dict[str, pg.mixer.Sound] = {}
         self.special_channels: dict[str, pg.mixer.Channel] = {}
         self.cat_channel = None
@@ -102,7 +102,7 @@ class Sounds:
                 samples.extend([value] * channels)
         return pg.mixer.Sound(buffer=samples.tobytes())
 
-    def play(self, name: str) -> None:
+    def play(self, name: str):
         if name == "pet" and all(meow in self.effects for meow in CAT_MEOWS):
             return  # The petting update plays the two recordings.
         effect = self.effects.get(name)
@@ -115,7 +115,7 @@ class Sounds:
             else:
                 effect.play()
 
-    def update(self, game: Game, dt: float) -> None:
+    def update(self, game: Game, dt: float):
         """Update audio using the game state after each frame."""
         scene = game.scene
         self._stop_inactive_cutscene_audio(scene)
@@ -132,13 +132,13 @@ class Sounds:
         )
         self._update_bridge(dt, on_bridge)
 
-    def _stop_inactive_cutscene_audio(self, scene: Scene) -> None:
+    def _stop_inactive_cutscene_audio(self, scene: Scene):
         for name, allowed_scene in CUTSCENE_CHANNELS.items():
             channel = self.special_channels.get(name)
             if channel is not None and scene is not allowed_scene:
                 channel.stop()
 
-    def _update_music(self, scene: Scene, tracking_hold: bool) -> None:
+    def _update_music(self, scene: Scene, tracking_hold: bool):
         if not pg.mixer.get_init():
             return
         running = scene in RUN_SCENES or scene is Scene.DORM_ARRIVAL
@@ -169,7 +169,7 @@ class Sounds:
         self.music_paused = False
         pg.mixer.music.set_volume(0.15 if scene is Scene.PETTING else 0.3)
 
-    def _update_dorm_steps(self, scene: Scene, scene_time: float) -> None:
+    def _update_dorm_steps(self, scene: Scene, scene_time: float):
         channel = self.special_channels.get("dorm_step")
         if scene is not Scene.DORM_ARRIVAL:
             self.dorm_step_index = -1
@@ -188,7 +188,7 @@ class Sounds:
                 channel.set_volume(0.6 - 0.25 * run_t)
                 channel.play(effect)
 
-    def _update_petting(self, dt: float, game: Game) -> None:
+    def _update_petting(self, dt: float, game: Game):
         if game.scene is Scene.PAUSED and game.resume_scene is Scene.PETTING:
             if self.cat_channel is not None and not self.cat_paused:
                 self.cat_channel.pause()
@@ -216,7 +216,7 @@ class Sounds:
         self.cat_index += 1
         self.cat_wait = effect.get_length() + 0.6
 
-    def _update_bridge(self, dt: float, active: bool) -> None:
+    def _update_bridge(self, dt: float, active: bool):
         if not active:
             for channel in (self.brook_channel, self.duck_channel):
                 if channel is not None:
