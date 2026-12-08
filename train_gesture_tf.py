@@ -1,14 +1,9 @@
 """Train GestureNet with MediaPipe landmarks from HaGRID still images."""
 
-import argparse
 import json
 import math
-import os
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 from zipfile import ZipFile
-
-os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
-os.environ.setdefault("MPLCONFIGDIR", str(Path(__file__).resolve().parent / ".cache" / "matplotlib"))
 
 import cv2
 import matplotlib
@@ -112,7 +107,7 @@ def load_landmarks(dataset_path):
         with np.load(LANDMARK_CACHE) as data:
             return dict(data)
     if not dataset_path.is_file():
-        raise FileNotFoundError(f"Download the HaGRID ZIP from the README and pass --dataset. Missing: {dataset_path}")
+        raise FileNotFoundError(f"Download the HaGRID ZIP from the README and put it here: {dataset_path}")
 
     vision = mp.tasks.vision
     options = vision.HandLandmarkerOptions(
@@ -265,11 +260,7 @@ def train_model(data, epochs):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dataset", type=Path, default=DATASET_PATH, help="Path to the HaGRID ZIP")
-    args = parser.parse_args()
-    train_model(load_landmarks(args.dataset), epochs=26)
+    train_model(load_landmarks(DATASET_PATH), epochs=26)
 
 
-if __name__ == "__main__":
-    main()
+main()

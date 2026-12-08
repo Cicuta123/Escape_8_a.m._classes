@@ -100,7 +100,7 @@ On the first run, the launcher sets up `.venv-macos`, installs `requirements.txt
 4. **Camera access**: Allow webcam access if Windows prompts you. If the camera does not open, enable desktop app camera access under **Settings → Privacy & security → Camera**, then relaunch `Play.cmd`.
 
 ### Retraining the TensorFlow Model
-Place the [HaGRID ZIP from the dataset revision used here](https://huggingface.co/datasets/cj-mills/hagrid-sample-30k-384p/resolve/40b00da827c57b98efb5bc73f5abf49307c713d4/hagrid-sample-30k-384p.zip) in `.cache/hagrid-sample-30k-384p.zip` or pass `--dataset PATH_TO_ZIP`. Leave the ZIP intact. The first run caches the detected landmarks and splits in `.cache/hagrid_30k_landmarks_v1.npz`. Later runs can use that cache without the ZIP. The script saves `models/gesture_net.weights.npz` and the plots in `reports/`.
+Place the [HaGRID ZIP from the dataset revision used here](https://huggingface.co/datasets/cj-mills/hagrid-sample-30k-384p/resolve/40b00da827c57b98efb5bc73f5abf49307c713d4/hagrid-sample-30k-384p.zip) in `.cache/hagrid-sample-30k-384p.zip`. Leave the ZIP intact. The first run caches the detected landmarks and splits in `.cache/hagrid_30k_landmarks_v1.npz`. Later runs can use that cache without the ZIP. The script saves `models/gesture_net.weights.npz` and the plots in `reports/`.
 
 - **macOS**:
   ```bash

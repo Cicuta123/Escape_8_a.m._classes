@@ -103,7 +103,7 @@ class GestureInput:
             return action
         return None
 
-    def _update_target(self, finger_x: float, gap: float) -> None:
+    def _update_target(self, finger_x: float, gap: float):
         fraction = (finger_x - self.left) / (self.right - self.left)
         fraction = max(0.0, min(1.0, fraction))
         position = PLAYER_LEFT + (PLAYER_RIGHT - PLAYER_LEFT) * fraction
