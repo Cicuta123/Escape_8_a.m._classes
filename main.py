@@ -1,7 +1,4 @@
 """Entry point for Escape the 8 AM Class."""
-
-import argparse
-import os
 import sys
 from time import monotonic
 from typing import TYPE_CHECKING
