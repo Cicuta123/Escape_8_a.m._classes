@@ -126,7 +126,6 @@ class App:
 
 
 def main() -> None:
-    os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
     app = App()
     app.run()
 
