@@ -130,9 +130,8 @@ def main() -> None:
     parser.parse_args()
     os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
     app = App()
-    print(f"Run time limit: {app.game.duration:g} seconds", flush=True)
     app.run()
 
 
-if __name__ == "__main__":
-    main()
+
+main()
