@@ -126,8 +126,6 @@ class App:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Escape the 8 AM Class - a webcam-controlled runner")
-    parser.parse_args()
     os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
     app = App()
     app.run()
