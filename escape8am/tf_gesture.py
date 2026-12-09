@@ -24,7 +24,6 @@ ACTIONS_BY_LABEL = {
 }
 
 GESTURE_WEIGHTS_PATH = PROJECT_DIR / "models" / "gesture_net.weights.npz"
-GESTURE_TFLITE_PATH = PROJECT_DIR / "models" / "gesture_net.tflite"
 
 FINGER_JOINTS = ((5, 6, 8), (9, 10, 12), (13, 14, 16), (17, 18, 20))
 _TIPS = (4, 8, 12, 16, 20)
@@ -66,11 +65,11 @@ def extract_hand_features(points: Sequence[tuple[float, float]]) -> np.ndarray:
 
 
 def _kinematic_prior(features: np.ndarray) -> np.ndarray:
-    """Give the pose picked by the geometry rules a higher score."""
+    """Give the pose picked by the same rules as gestures.classify() a higher score."""
     extended = []
     for finger in range(4):
         offset = 3 * finger
-        is_extended = features[offset] > 1.32 and features[offset + 1] > 0.11
+        is_extended = features[offset] > 1.35 and features[offset + 1] > 0.13
         extended.append(bool(is_extended))
 
     index_up, middle_up, ring_up, pinky_up = extended
@@ -81,9 +80,9 @@ def _kinematic_prior(features: np.ndarray) -> np.ndarray:
 
     if all(extended) and thumb_spread > 0.35:
         class_index = 4  # PAUSE
-    elif not any(extended) and thumb_spread < 0.72 and index_reach < 1.24:
+    elif not any(extended) and thumb_spread < 0.63 and index_reach < 1.17:
         class_index = 3  # SLIDE
-    elif index_up and middle_up and outer_fingers_folded and v_spread >= 0.22:
+    elif index_up and middle_up and outer_fingers_folded and v_spread >= 0.26:
         class_index = 2  # JUMP
     elif index_up and not middle_up and outer_fingers_folded:
         class_index = 1  # STEER
@@ -175,76 +174,44 @@ class TFGestureClassifier:
         4: 0.58,  # PAUSE (Open palm)
     }
 
-    def __init__(
-        self,
-        tflite_path: Path = GESTURE_TFLITE_PATH,
-        weights_path: Path = GESTURE_WEIGHTS_PATH,
-    ):
+    def __init__(self, weights_path: Path = GESTURE_WEIGHTS_PATH):
         self._window: deque[np.ndarray] = deque(maxlen=WINDOW_SIZE)
-        self._interpreter = None
-        self._input_index = 0
-        self._output_index = 0
-        self._keras_model = None
         self._predict_fn = None
-        self.backend = "unavailable"
-        self.last_probs: np.ndarray = np.zeros(NUM_CLASSES, dtype=np.float32)
-        self.last_label: str = "NEUTRAL"
-        self.last_confidence: float = 0.0
-        self._load(tflite_path, weights_path)
+        self._load(weights_path)
 
     @property
     def ready(self) -> bool:
-        return self._interpreter is not None or (
-            self._keras_model is not None and self._predict_fn is not None
-        )
+        return self._predict_fn is not None
 
-    def _load(self, tflite_path: Path, weights_path: Path):
+    def _load(self, weights_path: Path):
         try:
             import tensorflow as tf
         except ImportError:
             return
+        if not weights_path.is_file():
+            return
 
-        if tflite_path.is_file():
-            try:
-                interpreter = tf.lite.Interpreter(model_path=str(tflite_path))
-                interpreter.allocate_tensors()
-                self._interpreter = interpreter
-                self._input_index = interpreter.get_input_details()[0]["index"]
-                self._output_index = interpreter.get_output_details()[0]["index"]
-                self.backend = "tflite"
-                return
-            except Exception as error:
-                print(f"TFLite load warning: {error}", flush=True)
+        try:
+            model = build_gesture_model()
+            weights = []
+            with np.load(weights_path) as data:
+                for index in range(len(model.weights)):
+                    weights.append(data[f"w_{index}"])
+            model.set_weights(weights)
 
-        if weights_path.is_file():
-            try:
-                model = build_gesture_model()
-                weights = []
-                with np.load(weights_path) as data:
-                    for index in range(len(model.weights)):
-                        weights.append(data[f"w_{index}"])
-                model.set_weights(weights)
+            def predict_batch(batch):
+                return model(batch, training=False)
 
-                def predict_batch(batch):
-                    return model(batch, training=False)
-
-                batch_spec = tf.TensorSpec((1, WINDOW_SIZE, FEATURE_DIM), tf.float32)
-                predict_fn = tf.function(predict_batch, input_signature=[batch_spec])
-                # Warm up TensorFlow before the first camera frame.
-                predict_fn(tf.zeros((1, WINDOW_SIZE, FEATURE_DIM), dtype=tf.float32))
-                self._keras_model = model
-                self._predict_fn = predict_fn
-                self.backend = "tensorflow"
-            except Exception as error:
-                self._keras_model = None
-                self._predict_fn = None
-                self.backend = "unavailable"
-                print(f"Keras model load warning: {error}", flush=True)
+            batch_spec = tf.TensorSpec((1, WINDOW_SIZE, FEATURE_DIM), tf.float32)
+            predict_fn = tf.function(predict_batch, input_signature=[batch_spec])
+            # Warm up TensorFlow before the first camera frame.
+            predict_fn(tf.zeros((1, WINDOW_SIZE, FEATURE_DIM), dtype=tf.float32))
+            self._predict_fn = predict_fn
+        except Exception as error:
+            print(f"Keras model load warning: {error}", flush=True)
 
     def reset(self):
         self._window.clear()
-        self.last_label = "NEUTRAL"
-        self.last_confidence = 0.0
 
     def predict(self, points: Sequence[tuple[float, float]]) -> tuple[Action | None, bool, float]:
         features = extract_hand_features(points)
@@ -257,20 +224,12 @@ class TFGestureClassifier:
 
         frames = np.stack(self._window, axis=0)
         batch = np.expand_dims(frames, axis=0).astype(np.float32)  # (1, 4, 21)
-        if self._interpreter is not None:
-            self._interpreter.set_tensor(self._input_index, batch)
-            self._interpreter.invoke()
-            tf_probs = self._interpreter.get_tensor(self._output_index)[0]
-        else:
-            tf_probs = self._predict_fn(batch).numpy()[0]
+        tf_probs = self._predict_fn(batch).numpy()[0]
 
         probs = 0.65 * tf_probs + 0.35 * _kinematic_prior(features)
         class_index = int(np.argmax(probs))
         label = CLASS_NAMES[class_index]
         confidence = float(probs[class_index])
-        self.last_probs = probs
-        self.last_label = label
-        self.last_confidence = confidence
 
         threshold = self.CLASS_THRESHOLDS.get(class_index, 0.55)
         if confidence < threshold:
